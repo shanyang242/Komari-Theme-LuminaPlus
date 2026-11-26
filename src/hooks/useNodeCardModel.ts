@@ -1,14 +1,24 @@
 import { useMemo } from "react";
 import { useFakePingFallback } from "@/hooks/useFakePing";
-import { useHourlyClock } from "@/hooks/useClock";
+import { useHourlyClock, useMinuteClock } from "@/hooks/useClock";
 import { useNodeCardSnapshots } from "@/hooks/useNode";
 import {
+  buildPingBuckets,
+  emptyPingLine,
   useNodePingOverview,
+  useNodePingOverviewLines,
   usePingBuckets,
 } from "@/hooks/usePingOverview";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
+import type { HomepagePingDisplayLine } from "@/types/komari";
 import { formatRenewalPrice } from "@/utils/billing";
 import { getExpireTextColor } from "@/utils/expireStatus";
+import { buildFakeHomepagePingLine } from "@/utils/fakePing";
+import {
+  getVirtualMultiPingTaskName,
+  HOMEPAGE_MULTI_PING_TASK_COUNT,
+  resolveHomepageMultiPingTaskIds,
+} from "@/utils/pingTasks";
 import { getTrafficResetDisplay } from "@/utils/trafficReset";
 import {
   formatBytes,
@@ -30,6 +40,9 @@ interface NodeCardModelOptions {
   pingBucketCount?: number;
 }
 
+const EMPTY_TASK_IDS: number[] = [];
+const EMPTY_DISPLAY_LINES: HomepagePingDisplayLine[] = [];
+
 export function shouldRenderHomepagePingBars(
   hasRealHomepagePingBinding: boolean,
   pingIsAssigned: boolean,
@@ -45,15 +58,29 @@ export function useNodeCardModel(
   const {
     showCardGroup,
     fakePingForUnbound,
+    enableHomepageMultiPing,
+    homepageMultiPingTaskIds,
+    homepageMultiPingNodeTaskIds,
   } = useThemeSettings();
-  const realPing = useNodePingOverview(uuid);
+  const multiTaskIds = enableHomepageMultiPing
+    ? resolveHomepageMultiPingTaskIds(
+        uuid,
+        homepageMultiPingTaskIds,
+        homepageMultiPingNodeTaskIds,
+      )
+    : EMPTY_TASK_IDS;
+  const multiPingActive = multiTaskIds.length === HOMEPAGE_MULTI_PING_TASK_COUNT;
+  const realPing = useNodePingOverview(uuid, !multiPingActive);
+  const realPingLines = useNodePingOverviewLines(uuid, multiPingActive);
   const hasRealHomepagePingBinding = realPing.isAssigned;
   const now = useHourlyClock();
+  const bucketNow = useMinuteClock(multiPingActive);
+  const online = metrics?.online === true;
   const ping = useFakePingFallback(
     uuid,
     realPing,
-    metrics?.online === true,
-    fakePingForUnbound,
+    online,
+    fakePingForUnbound && !multiPingActive,
   );
   const pingLoading =
     hasRealHomepagePingBinding && (ping.loadState ?? "pending") === "pending";
@@ -66,8 +93,33 @@ export function useNodeCardModel(
   const pingBuckets = usePingBuckets(
     ping,
     pingBucketCount,
-    true,
+    !multiPingActive,
   );
+  const homepagePingLines = useMemo<HomepagePingDisplayLine[]>(() => {
+    if (!multiPingActive) return EMPTY_DISPLAY_LINES;
+    return multiTaskIds.map((taskId) => {
+      const virtualName = getVirtualMultiPingTaskName(taskId);
+      const loaded = virtualName
+        ? emptyPingLine(uuid, taskId, true, "ready", virtualName)
+        : (realPingLines.find((line) => line.taskId === taskId) ??
+            emptyPingLine(uuid, taskId, true, "pending"));
+      const shouldFake =
+        online && (Boolean(virtualName) || (fakePingForUnbound && !loaded.isAssigned));
+      const line = shouldFake
+        ? buildFakeHomepagePingLine(loaded, Math.floor(bucketNow / 60_000))
+        : loaded;
+      return { ...line, buckets: buildPingBuckets(line, pingBucketCount, bucketNow) };
+    });
+  }, [
+    bucketNow,
+    fakePingForUnbound,
+    multiPingActive,
+    multiTaskIds,
+    online,
+    pingBucketCount,
+    realPingLines,
+    uuid,
+  ]);
 
   const metaModel = useMemo(() => {
     if (!meta) return null;
@@ -125,6 +177,7 @@ export function useNodeCardModel(
         trafficTrend,
         ping,
         pingBuckets,
+        homepagePingLines,
       };
     }
 
@@ -152,6 +205,7 @@ export function useNodeCardModel(
       trafficTrend,
       ping,
       pingBuckets,
+      homepagePingLines,
       traffic,
       ...metaModel,
       ...pingModel,
@@ -163,6 +217,7 @@ export function useNodeCardModel(
       isOffline: metrics.online === false,
     };
   }, [
+    homepagePingLines,
     meta,
     metrics,
     metaModel,

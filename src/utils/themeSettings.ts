@@ -15,7 +15,10 @@ import {
 } from "@/utils/cost";
 import { normalizeNodeIdentityList } from "@/utils/nodeIdentity";
 import {
+  normalizeHomepageMultiPingNodeTaskIds,
+  normalizeHomepageMultiPingTaskIds,
   normalizeHomepagePingNodeTaskIds,
+  type HomepageMultiPingNodeTaskIds,
   type HomepagePingNodeTaskIds,
 } from "@/utils/pingTasks";
 import {
@@ -33,6 +36,9 @@ export interface ResolvedThemeSettings {
   hideAdminEntryWhenLoggedOut: boolean;
   showPingChart: boolean;
   homepagePingNodeTaskIds: HomepagePingNodeTaskIds;
+  enableHomepageMultiPing: boolean;
+  homepageMultiPingTaskIds: number[];
+  homepageMultiPingNodeTaskIds: HomepageMultiPingNodeTaskIds;
   nodeMerchantLinks: NodeMerchantLinks;
   fakePingForUnbound: boolean;
   showHomeOverview: boolean;
@@ -63,6 +69,9 @@ export const DEFAULT_THEME_SETTINGS: ResolvedThemeSettings = {
   hideAdminEntryWhenLoggedOut: false,
   showPingChart: true,
   homepagePingNodeTaskIds: {},
+  enableHomepageMultiPing: false,
+  homepageMultiPingTaskIds: [],
+  homepageMultiPingNodeTaskIds: {},
   nodeMerchantLinks: {},
   fakePingForUnbound: false,
   showHomeOverview: true,
@@ -148,6 +157,13 @@ export function normalizeThemeSettings(
     showPingChart: enabledUnlessFalse(settings?.showPingChart),
     homepagePingNodeTaskIds: normalizeHomepagePingNodeTaskIds(
       settings?.homepagePingNodeTaskIds,
+    ),
+    enableHomepageMultiPing: settings?.enableHomepageMultiPing === true,
+    homepageMultiPingTaskIds: normalizeHomepageMultiPingTaskIds(
+      settings?.homepageMultiPingTaskIds,
+    ),
+    homepageMultiPingNodeTaskIds: normalizeHomepageMultiPingNodeTaskIds(
+      settings?.homepageMultiPingNodeTaskIds,
     ),
     nodeMerchantLinks: normalizeNodeMerchantLinks(settings?.nodeMerchantLinks),
     fakePingForUnbound: settings?.fakePingForUnbound === true,

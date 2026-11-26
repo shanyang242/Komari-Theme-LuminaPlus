@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildFakeHomepagePingLine,
   buildFakePingItem,
   FAKE_PING_MAX_MS,
   FAKE_PING_MIN_MS,
@@ -57,4 +58,18 @@ describe("buildFakePingItem", () => {
     );
   });
 
+  it("三网线路按任务区分曲线并保留节点与任务信息", () => {
+    const base = {
+      ...buildFakePingItem(UUID, MINUTE_INDEX),
+      isAssigned: false,
+      loadState: "pending" as const,
+      lastValue: null,
+    };
+    const first = buildFakeHomepagePingLine({ ...base, client: UUID, taskId: 1, taskName: "电信" }, MINUTE_INDEX);
+    const second = buildFakeHomepagePingLine({ ...base, client: UUID, taskId: 2, taskName: "联通" }, MINUTE_INDEX);
+    expect(first).toMatchObject({ client: UUID, taskId: 1, taskName: "电信", isAssigned: true, loadState: "ready", loss: 0 });
+    expect(first.samples.map((sample) => sample.value)).not.toEqual(
+      second.samples.map((sample) => sample.value),
+    );
+  });
 });

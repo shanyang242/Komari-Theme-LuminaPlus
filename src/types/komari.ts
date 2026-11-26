@@ -113,6 +113,9 @@ export interface ThemeSettings {
   hideAdminEntryWhenLoggedOut?: boolean;
   showPingChart?: boolean;
   homepagePingNodeTaskIds?: Record<string, number | null>;
+  enableHomepageMultiPing?: boolean;
+  homepageMultiPingTaskIds?: number[];
+  homepageMultiPingNodeTaskIds?: Record<string, number[]>;
   nodeMerchantLinks?: Record<
     string,
     {
@@ -285,6 +288,15 @@ export interface PingOverviewItem {
   }>;
   max: number;
   loss: number | null;
+}
+
+export interface HomepagePingLine extends PingOverviewItem {
+  taskId: number;
+  taskName: string;
+}
+
+export interface HomepagePingDisplayLine extends HomepagePingLine {
+  buckets: PingOverviewBucket[];
 }
 
 export interface TrafficTrendSample {

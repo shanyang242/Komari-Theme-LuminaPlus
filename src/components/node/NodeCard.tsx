@@ -39,8 +39,10 @@ import {
 import { IpStackBadges } from "./IpStackBadges";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { MerchantLinkAction } from "./MerchantLinkAction";
+import { MultiPingStatus } from "./MultiPingStatus";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { clsx } from "clsx";
+import { HOMEPAGE_MULTI_PING_TASK_COUNT } from "@/utils/pingTasks";
 import type { NodeInfo, NodeMetrics, PingOverviewBucket, PingOverviewItem, TrafficTrendSample } from "@/types/komari";
 import type { ByteRateDisplay } from "@/utils/format";
 
@@ -78,6 +80,7 @@ export const NodeCard = memo(function NodeCard({
     trafficTrend,
     ping,
     pingBuckets,
+    homepagePingLines,
     footerTags,
     subtitle,
     expire,
@@ -134,17 +137,25 @@ export const NodeCard = memo(function NodeCard({
             reset={trafficReset}
           />
 
-          <NodeHealthSection
-            ping={ping}
-            pingBuckets={pingBuckets}
-            redrawKey={redrawKey}
-            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-            shouldRenderPingBars={shouldRenderPingBars}
-            pingLoading={pingLoading}
-            pingError={pingError}
-            latencyColor={latencyColor}
-            lossColor={lossColor}
-          />
+          {homepagePingLines.length === HOMEPAGE_MULTI_PING_TASK_COUNT ? (
+            <MultiPingStatus
+              lines={homepagePingLines}
+              density="large"
+              className="card-metric-section"
+            />
+          ) : (
+            <NodeHealthSection
+              ping={ping}
+              pingBuckets={pingBuckets}
+              redrawKey={redrawKey}
+              hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+              shouldRenderPingBars={shouldRenderPingBars}
+              pingLoading={pingLoading}
+              pingError={pingError}
+              latencyColor={latencyColor}
+              lossColor={lossColor}
+            />
+          )}
         </div>
 
         <NodeCardFooter

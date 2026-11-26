@@ -329,6 +329,7 @@ export function installDevMockApi() {
   const nativeFetch = window.fetch.bind(window);
   // ?mock=1&admin=1 开启本地管理员接口模拟
   const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
+  const multiPingMode = new URLSearchParams(window.location.search).get("multiPing") === "1";
   const defaultTheme = "komari-theme-luminaPlus";
   const savedThemeSettings: Record<string, Record<string, unknown>> = {};
 
@@ -406,6 +407,8 @@ export function installDevMockApi() {
           showCostSummary: true,
           showCostsToGuests: true,
           showPingChart: true,
+          enableHomepageMultiPing: multiPingMode,
+          homepageMultiPingTaskIds: [1, 2, 3],
         },
       });
     }

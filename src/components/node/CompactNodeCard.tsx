@@ -36,7 +36,9 @@ import {
 import { IpStackBadges } from "./IpStackBadges";
 import { TrafficQuotaLabel } from "./TrafficQuotaLabel";
 import { MerchantLinkAction } from "./MerchantLinkAction";
+import { MultiPingStatus } from "./MultiPingStatus";
 import type { TrafficResetDisplay } from "@/utils/trafficReset";
+import { HOMEPAGE_MULTI_PING_TASK_COUNT } from "@/utils/pingTasks";
 import type {
   NodeInfo,
   NodeMetrics,
@@ -664,6 +666,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     trafficTrend,
     ping,
     pingBuckets,
+    homepagePingLines,
     compactFooterTags: footerTags,
     subtitle,
     renewalPrice,
@@ -707,15 +710,23 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         renewalPrice={renewalPrice}
       />
       <CompactTrafficBar traffic={traffic} uptimeLabel={uptimeLabel} reset={trafficReset} />
-      <CompactNodeHealth
-        ping={ping}
-        pingBuckets={pingBuckets}
-        latencyColor={latencyColor}
-        lossColor={lossColor}
-        hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-        pingLoading={pingLoading}
-        pingError={pingError}
-      />
+      {homepagePingLines.length === HOMEPAGE_MULTI_PING_TASK_COUNT ? (
+        <MultiPingStatus
+          lines={homepagePingLines}
+          density="compact"
+          className="compact-node-bottom"
+        />
+      ) : (
+        <CompactNodeHealth
+          ping={ping}
+          pingBuckets={pingBuckets}
+          latencyColor={latencyColor}
+          lossColor={lossColor}
+          hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+          pingLoading={pingLoading}
+          pingError={pingError}
+        />
+      )}
     </article>
   );
 });

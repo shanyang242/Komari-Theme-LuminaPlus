@@ -6,6 +6,7 @@ import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useHiddenNodeUuids } from "@/hooks/useVisibleNodes";
 import { getPingOverview, getPublicPingTasks } from "@/services/api";
 import type {
+  HomepagePingLine,
   PingOverviewBucket,
   PingOverviewItem,
   PingOverviewTaskLoadState,
@@ -15,8 +16,12 @@ import type {
 import { withTimeoutSignal } from "@/utils/abort";
 import { parseTimestampMs } from "@/utils/format";
 import {
-  normalizeHomepagePingNodeTaskIds,
+  getVirtualMultiPingTaskName,
+  HOMEPAGE_MULTI_PING_TASK_COUNT,
+  isVirtualMultiPingTaskId,
+  resolveHomepageMultiPingTaskIds,
   resolveHomepagePingTaskId,
+  type HomepageMultiPingNodeTaskIds,
   type HomepagePingNodeTaskIds,
 } from "@/utils/pingTasks";
 
@@ -26,7 +31,7 @@ const MAX_PING_REFRESH_INTERVAL = 300_000;
 const MAX_VISIBLE_HOMEPAGE_PING_BUCKETS = 24;
 const PING_REQUEST_TIMEOUT_MS = 35_000;
 const PUBLIC_PING_TASKS_TTL_MS = 60_000;
-const MAX_TARGETED_OVERVIEW_TASKS = 4;
+const MAX_TARGETED_OVERVIEW_TASKS = 6;
 
 const EMPTY_PING: PingOverviewItem = {
   client: "",
@@ -37,14 +42,23 @@ const EMPTY_PING: PingOverviewItem = {
   max: 1,
   loss: null,
 };
+const EMPTY_PING_LINES: HomepagePingLine[] = [];
 const EMPTY_PING_BUCKETS: PingOverviewBucket[] = [];
 
 type Listener = () => void;
 
-function normalizeRefreshInterval(seconds: number | null | undefined) {
-  if (!Number.isFinite(seconds) || !seconds || seconds <= 0) {
-    return DEFAULT_PING_REFRESH_INTERVAL;
-  }
+export interface HomepagePingSelection {
+  singleOverrides?: HomepagePingNodeTaskIds;
+  multiEnabled?: boolean;
+  multiTaskIds?: number[];
+  nodeMultiTaskIds?: HomepageMultiPingNodeTaskIds;
+}
+
+function isMultiSelectionActive({ multiEnabled, multiTaskIds }: HomepagePingSelection) {
+  return multiEnabled === true && multiTaskIds?.length === HOMEPAGE_MULTI_PING_TASK_COUNT;
+}
+
+function normalizeRefreshInterval(seconds: number) {
   return Math.min(
     MAX_PING_REFRESH_INTERVAL,
     Math.max(MIN_PING_REFRESH_INTERVAL, seconds * 1000),
@@ -57,48 +71,54 @@ function normalizeVisibleUuids(uuids: string[]) {
   );
 }
 
-function buildRequestKey(
-  clientUuids: string[],
-  overrides: HomepagePingNodeTaskIds,
-) {
+function buildRequestKey(clientUuids: string[], selection: HomepagePingSelection) {
   const visible = new Set(clientUuids);
-  const relevantOverrides = Object.entries(normalizeHomepagePingNodeTaskIds(overrides))
-    .filter(([uuid]) => visible.has(uuid));
-  return JSON.stringify([clientUuids, relevantOverrides]);
-}
-
-function equalSamples(
-  left: PingOverviewItem["samples"],
-  right: PingOverviewItem["samples"],
-) {
-  if (left === right) return true;
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index += 1) {
-    if (
-      left[index]?.time !== right[index]?.time ||
-      left[index]?.value !== right[index]?.value
-    ) {
-      return false;
-    }
+  if (isMultiSelectionActive(selection)) {
+    const overrides = Object.entries(selection.nodeMultiTaskIds ?? {}).filter(([uuid]) =>
+      visible.has(uuid),
+    );
+    return JSON.stringify(["multi", clientUuids, selection.multiTaskIds, overrides]);
   }
-  return true;
+  const overrides = Object.entries(selection.singleOverrides ?? {}).filter(([uuid]) =>
+    visible.has(uuid),
+  );
+  return JSON.stringify(["single", clientUuids, overrides]);
 }
 
-function equalPingItem(
-  left: PingOverviewItem | undefined,
-  right: PingOverviewItem | undefined,
-) {
-  if (left === right) return true;
-  if (!left || !right) return false;
+function equalSamples(left: PingOverviewItem["samples"], right: PingOverviewItem["samples"]) {
   return (
-    left.client === right.client &&
-    left.isAssigned === right.isAssigned &&
-    left.taskName === right.taskName &&
-    left.loadState === right.loadState &&
-    left.lastValue === right.lastValue &&
-    left.max === right.max &&
-    left.loss === right.loss &&
-    equalSamples(left.samples, right.samples)
+    left === right ||
+    (left.length === right.length &&
+      left.every(
+        (sample, index) =>
+          sample.time === right[index].time && sample.value === right[index].value,
+      ))
+  );
+}
+
+function equalPingItem(left: PingOverviewItem, right: PingOverviewItem) {
+  return (
+    left === right ||
+    (left.client === right.client &&
+      left.isAssigned === right.isAssigned &&
+      left.taskName === right.taskName &&
+      left.loadState === right.loadState &&
+      left.lastValue === right.lastValue &&
+      left.max === right.max &&
+      left.loss === right.loss &&
+      equalSamples(left.samples, right.samples))
+  );
+}
+
+function equalPingLine(left: HomepagePingLine, right: HomepagePingLine) {
+  return left.taskId === right.taskId && equalPingItem(left, right);
+}
+
+function equalPingLines(left: HomepagePingLine[], right: HomepagePingLine[]) {
+  return (
+    left === right ||
+    (left.length === right.length &&
+      left.every((line, index) => equalPingLine(line, right[index])))
   );
 }
 
@@ -137,7 +157,7 @@ export function buildPingOverviewItems(
       lastValue: latest && latest.value >= 0 ? latest.value : null,
       samples,
       max,
-      loss: sorted.length > 0 ? (lost / sorted.length) * 100 : null,
+      loss: (lost / sorted.length) * 100,
     });
   }
   return result;
@@ -161,10 +181,21 @@ function emptyPing(
   };
 }
 
+export function emptyPingLine(
+  client: string,
+  taskId: number,
+  isAssigned: boolean,
+  loadState: PingOverviewTaskLoadState,
+  taskName = `任务 #${taskId}`,
+): HomepagePingLine {
+  return { ...emptyPing(client, isAssigned, loadState, taskName), taskId, taskName };
+}
+
 interface PingOverviewMapResult {
   assignmentKey: string;
   intervalMs: number;
   singleItems: Map<string, PingOverviewItem>;
+  multiLines: Map<string, HomepagePingLine[]>;
   selectedTaskIdsByClient: Map<string, number>;
 }
 
@@ -182,8 +213,7 @@ export function resetHomepagePingTasksCache() {
 }
 
 async function loadCachedPublicPingTasks(options?: { signal?: AbortSignal }): Promise<PingTask[]> {
-  const now = Date.now();
-  if (cachedPublicTasks && cachedPublicTasks.expiresAt > now) {
+  if (cachedPublicTasks && cachedPublicTasks.expiresAt > Date.now()) {
     return cachedPublicTasks.tasks;
   }
   if (options?.signal?.aborted) {
@@ -227,75 +257,104 @@ async function loadCachedPublicPingTasks(options?: { signal?: AbortSignal }): Pr
   });
 }
 
-/** 按可见节点绑定精准拉取对应 Ping 任务概览，减少冗余请求与采样额度消耗。 */
 export async function buildPingOverviewMap(
   hours: number,
   clientUuids: string[],
-  overrides: HomepagePingNodeTaskIds,
+  selection: HomepagePingSelection = {},
   signal?: AbortSignal,
   loadOverview: typeof getPingOverview = getPingOverview,
   loadTasks: typeof getPublicPingTasks = loadCachedPublicPingTasks,
 ): Promise<PingOverviewMapResult> {
-  const normalizedUuids = normalizeVisibleUuids(clientUuids);
-  const normalizedOverrides = normalizeHomepagePingNodeTaskIds(overrides);
-  const assignmentKey = buildRequestKey(normalizedUuids, normalizedOverrides);
-  if (normalizedUuids.length === 0) {
+  const uuids = normalizeVisibleUuids(clientUuids);
+  const assignmentKey = buildRequestKey(uuids, selection);
+  const multiActive = isMultiSelectionActive(selection);
+  const singleItems = new Map<string, PingOverviewItem>();
+  const multiLines = new Map<string, HomepagePingLine[]>();
+  const selectedTaskIdsByClient = new Map<string, number>();
+  if (uuids.length === 0) {
     return {
       assignmentKey,
       intervalMs: DEFAULT_PING_REFRESH_INTERVAL,
-      singleItems: new Map(),
-      selectedTaskIdsByClient: new Map(),
+      singleItems,
+      multiLines,
+      selectedTaskIdsByClient,
     };
   }
 
-  const selectedTaskIdsByClient = new Map<string, number>();
+  const multiTaskIdsByClient = new Map<string, number[]>();
+  const uuidsByTask = new Map<number, string[]>();
+  const assign = (taskId: number, uuid: string) => {
+    const assigned = uuidsByTask.get(taskId);
+    if (assigned) assigned.push(uuid);
+    else uuidsByTask.set(taskId, [uuid]);
+  };
   let selectedTaskIds: number[] = [];
-  let tasks: PingTask[] = [];
 
-  const records = await withTimeoutSignal(
-    async (requestSignal) => {
-      tasks = await loadTasks({ signal: requestSignal });
-      selectedTaskIdsByClient.clear();
-      for (const uuid of normalizedUuids) {
-        const taskId = resolveHomepagePingTaskId(uuid, tasks, normalizedOverrides);
-        if (taskId != null) selectedTaskIdsByClient.set(uuid, taskId);
-      }
-
-      selectedTaskIds = [...new Set(selectedTaskIdsByClient.values())].sort(
-        (left, right) => left - right,
+  if (multiActive) {
+    for (const uuid of uuids) {
+      const taskIds = resolveHomepageMultiPingTaskIds(
+        uuid,
+        selection.multiTaskIds ?? [],
+        selection.nodeMultiTaskIds ?? {},
       );
-      if (selectedTaskIds.length === 0) {
-        return [];
+      multiTaskIdsByClient.set(uuid, taskIds);
+      for (const taskId of taskIds) {
+        if (!isVirtualMultiPingTaskId(taskId)) assign(taskId, uuid);
       }
+    }
+    selectedTaskIds = [...uuidsByTask.keys()].sort((left, right) => left - right);
+  }
 
-      const useTargetedRequests =
-        selectedTaskIds.length === 1 ||
-        (selectedTaskIds.length <= MAX_TARGETED_OVERVIEW_TASKS &&
-          selectedTaskIds.length < tasks.length);
+  const { tasks, records } =
+    multiActive && selectedTaskIds.length === 0
+      ? { tasks: [] as PingTask[], records: [] as PingRecord[] }
+      : await withTimeoutSignal(
+          async (requestSignal) => {
+            const loadedTasks = await loadTasks({ signal: requestSignal });
+            if (!multiActive) {
+              for (const uuid of uuids) {
+                const taskId = resolveHomepagePingTaskId(
+                  uuid,
+                  loadedTasks,
+                  selection.singleOverrides ?? {},
+                );
+                if (taskId == null) continue;
+                selectedTaskIdsByClient.set(uuid, taskId);
+                assign(taskId, uuid);
+              }
+              selectedTaskIds = [...uuidsByTask.keys()].sort((left, right) => left - right);
+            }
 
-      if (useTargetedRequests) {
-        const responses = await Promise.all(
-          selectedTaskIds.map((taskId) =>
-            loadOverview(hours, taskId, {
+            if (selectedTaskIds.length === 0) return { tasks: loadedTasks, records: [] };
+
+            const targeted =
+              selectedTaskIds.length <= MAX_TARGETED_OVERVIEW_TASKS &&
+              (multiActive ||
+                selectedTaskIds.length === 1 ||
+                selectedTaskIds.length < loadedTasks.length);
+            if (targeted) {
+              const responses = await Promise.all(
+                selectedTaskIds.map((taskId) =>
+                  loadOverview(hours, taskId, {
+                    signal: requestSignal,
+                    entityIds: uuidsByTask.get(taskId),
+                  }),
+                ),
+              );
+              return { tasks: loadedTasks, records: responses.flatMap((response) => response.records) };
+            }
+            const response = await loadOverview(hours, undefined, {
               signal: requestSignal,
-              entityIds: normalizedUuids,
-            }),
-          ),
+              entityIds: uuids,
+            });
+            return { tasks: loadedTasks, records: response.records };
+          },
+          PING_REQUEST_TIMEOUT_MS,
+          signal,
         );
-        return responses.flatMap((response) => response.records);
-      }
-
-      const loadedOverview = await loadOverview(hours, undefined, {
-        signal: requestSignal,
-        entityIds: normalizedUuids,
-      });
-      return loadedOverview.records;
-    },
-    PING_REQUEST_TIMEOUT_MS,
-    signal,
-  );
 
   const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const clientSetByTask = new Map(tasks.map((task) => [task.id, new Set(task.clients)]));
   const taskName = (taskId: number) =>
     taskById.get(taskId)?.name.trim() || `任务 #${taskId}`;
   const itemsByTask = new Map(
@@ -304,27 +363,48 @@ export async function buildPingOverviewMap(
       buildPingOverviewItems(taskId, records, taskName(taskId)),
     ]),
   );
-  const singleItems = new Map<string, PingOverviewItem>();
-  for (const uuid of normalizedUuids) {
+
+  for (const uuid of uuids) {
+    if (multiActive) {
+      multiLines.set(
+        uuid,
+        multiTaskIdsByClient.get(uuid)!.map((taskId) => {
+          const virtualName = getVirtualMultiPingTaskName(taskId);
+          if (virtualName) return emptyPingLine(uuid, taskId, false, "ready", virtualName);
+          const loaded = itemsByTask.get(taskId)!.get(uuid);
+          return loaded
+            ? { ...loaded, taskId, taskName: taskName(taskId) }
+            : emptyPingLine(
+                uuid,
+                taskId,
+                clientSetByTask.get(taskId)?.has(uuid) ?? false,
+                "ready",
+                taskName(taskId),
+              );
+        }),
+      );
+      continue;
+    }
     const taskId = selectedTaskIdsByClient.get(uuid);
     singleItems.set(
       uuid,
       taskId == null
         ? emptyPing(uuid, false)
-        : (itemsByTask.get(taskId)?.get(uuid) ??
-          emptyPing(uuid, true, "ready", taskName(taskId))),
+        : (itemsByTask.get(taskId)!.get(uuid) ??
+            emptyPing(uuid, true, "ready", taskName(taskId))),
     );
   }
 
-  const intervals = selectedTaskIds.map((taskId) =>
-    normalizeRefreshInterval(taskById.get(taskId)?.interval),
-  );
+  const intervals = selectedTaskIds.map((taskId) => {
+    const interval = taskById.get(taskId)?.interval;
+    return interval == null ? DEFAULT_PING_REFRESH_INTERVAL : normalizeRefreshInterval(interval);
+  });
+
   return {
     assignmentKey,
-    intervalMs: intervals.length > 0
-      ? Math.min(...intervals)
-      : DEFAULT_PING_REFRESH_INTERVAL,
+    intervalMs: intervals.length ? Math.min(...intervals) : DEFAULT_PING_REFRESH_INTERVAL,
     singleItems,
+    multiLines,
     selectedTaskIdsByClient,
   };
 }
@@ -333,16 +413,18 @@ interface PingOverviewStoreState {
   assignmentKey: string;
   intervalMs: number;
   singleItems: Map<string, PingOverviewItem>;
+  multiLines: Map<string, HomepagePingLine[]>;
 }
 
 let pingOverviewState: PingOverviewStoreState = {
   assignmentKey: "",
   intervalMs: DEFAULT_PING_REFRESH_INTERVAL,
   singleItems: new Map(),
+  multiLines: new Map(),
 };
 let scheduledVisibleUuids: string[] = [];
 let scheduledVisibleKey = "";
-let scheduledOverrides: HomepagePingNodeTaskIds = {};
+let scheduledSelection: HomepagePingSelection = {};
 let scheduledSelectionKey = "";
 let pingRefreshTimer: number | null = null;
 let pingAbortController: AbortController | null = null;
@@ -357,32 +439,47 @@ function notifyPingListeners(uuids: Iterable<string>) {
   }
 }
 
-function commitPingOverview(
-  assignmentKey: string,
-  intervalMs: number,
-  singleItems: Map<string, PingOverviewItem>,
+function reconcile<T>(
+  previous: Map<string, T>,
+  incoming: Map<string, T>,
+  equal: (left: T, right: T) => boolean,
+  touched: Set<string>,
 ) {
-  const previous = pingOverviewState.singleItems;
-  const next = new Map<string, PingOverviewItem>();
-  const touched = new Set<string>();
-
-  for (const [uuid, item] of singleItems) {
-    const previousItem = previous.get(uuid);
-    if (equalPingItem(previousItem, item)) next.set(uuid, previousItem ?? item);
-    else {
-      next.set(uuid, item);
+  const next = new Map<string, T>();
+  for (const [uuid, value] of incoming) {
+    const previousValue = previous.get(uuid);
+    if (previousValue !== undefined && equal(previousValue, value)) {
+      next.set(uuid, previousValue);
+    } else {
+      next.set(uuid, value);
       touched.add(uuid);
     }
   }
   for (const uuid of previous.keys()) {
     if (!next.has(uuid)) touched.add(uuid);
   }
+  return next;
+}
 
+function commitPingOverview(
+  assignmentKey: string,
+  intervalMs: number,
+  singleItems: Map<string, PingOverviewItem>,
+  multiLines: Map<string, HomepagePingLine[]>,
+) {
+  const touched = new Set<string>();
+  const nextSingle = reconcile(pingOverviewState.singleItems, singleItems, equalPingItem, touched);
+  const nextMulti = reconcile(pingOverviewState.multiLines, multiLines, equalPingLines, touched);
   const metadataChanged =
     pingOverviewState.assignmentKey !== assignmentKey ||
     pingOverviewState.intervalMs !== intervalMs;
   if (!metadataChanged && touched.size === 0) return;
-  pingOverviewState = { assignmentKey, intervalMs, singleItems: next };
+  pingOverviewState = {
+    assignmentKey,
+    intervalMs,
+    singleItems: nextSingle,
+    multiLines: nextMulti,
+  };
   notifyPingListeners(touched);
 }
 
@@ -407,17 +504,22 @@ function stopPingPolling() {
 }
 
 function markPingRefreshFailed() {
-  const failedItems = new Map<string, PingOverviewItem>();
+  const failedSingle = new Map<string, PingOverviewItem>();
   for (const [uuid, item] of pingOverviewState.singleItems) {
-    failedItems.set(
+    failedSingle.set(uuid, item.isAssigned ? { ...item, loadState: "error" } : item);
+  }
+  const failedMulti = new Map<string, HomepagePingLine[]>();
+  for (const [uuid, lines] of pingOverviewState.multiLines) {
+    failedMulti.set(
       uuid,
-      item.isAssigned ? { ...item, loadState: "error" } : item,
+      lines.map((line) => (line.isAssigned ? { ...line, loadState: "error" } : line)),
     );
   }
   commitPingOverview(
     pingOverviewState.assignmentKey,
     pingOverviewState.intervalMs,
-    failedItems,
+    failedSingle,
+    failedMulti,
   );
 }
 
@@ -439,11 +541,16 @@ async function refreshPingOverview() {
     const result = await buildPingOverviewMap(
       1,
       scheduledVisibleUuids,
-      scheduledOverrides,
+      scheduledSelection,
       controller.signal,
     );
     if (!isCurrent()) return;
-    commitPingOverview(result.assignmentKey, result.intervalMs, result.singleItems);
+    commitPingOverview(
+      result.assignmentKey,
+      result.intervalMs,
+      result.singleItems,
+      result.multiLines,
+    );
     schedulePingRefresh(result.intervalMs);
   } catch {
     if (!isCurrent()) return;
@@ -462,42 +569,63 @@ async function refreshPingOverview() {
   }
 }
 
-function ensurePingOverviewStarted(
-  visibleUuids: string[],
-  overrides: HomepagePingNodeTaskIds,
-) {
-  const normalizedVisibleUuids = normalizeVisibleUuids(visibleUuids);
-  const normalizedOverrides = normalizeHomepagePingNodeTaskIds(overrides);
-  const visibleKey = normalizedVisibleUuids.join("|");
-  const selectionKey = buildRequestKey(normalizedVisibleUuids, normalizedOverrides);
+function ensurePingOverviewStarted(visibleUuids: string[], selection: HomepagePingSelection) {
+  const uuids = normalizeVisibleUuids(visibleUuids);
+  const visibleKey = uuids.join("|");
+  const selectionKey = buildRequestKey(uuids, selection);
 
   if (visibleKey !== scheduledVisibleKey || selectionKey !== scheduledSelectionKey) {
-    const previousOverrides = scheduledOverrides;
-    scheduledVisibleUuids = normalizedVisibleUuids;
+    const previousOverrides = scheduledSelection.singleOverrides ?? {};
+    const nextOverrides = selection.singleOverrides ?? {};
+    scheduledVisibleUuids = uuids;
     scheduledVisibleKey = visibleKey;
-    scheduledOverrides = normalizedOverrides;
+    scheduledSelection = selection;
     scheduledSelectionKey = selectionKey;
     pingAbortController?.abort();
     if (pingRefreshTimer != null) window.clearTimeout(pingRefreshTimer);
     pingRefreshTimer = null;
-    // 保留未变更节点数据，避免整屏闪回 pending
-    const preservedItems = new Map<string, PingOverviewItem>();
-    for (const uuid of normalizedVisibleUuids) {
-      const hasPrev = Object.prototype.hasOwnProperty.call(previousOverrides, uuid);
-      const hasNext = Object.prototype.hasOwnProperty.call(normalizedOverrides, uuid);
-      if (hasPrev === hasNext && previousOverrides[uuid] === normalizedOverrides[uuid]) {
-        const existing = pingOverviewState.singleItems.get(uuid);
-        if (existing) preservedItems.set(uuid, existing);
+
+    const preservedSingle = new Map<string, PingOverviewItem>();
+    const preservedMulti = new Map<string, HomepagePingLine[]>();
+    for (const uuid of uuids) {
+      if (isMultiSelectionActive(selection)) {
+        const previousLines = pingOverviewState.multiLines.get(uuid);
+        const taskIds = resolveHomepageMultiPingTaskIds(
+          uuid,
+          selection.multiTaskIds ?? [],
+          selection.nodeMultiTaskIds ?? {},
+        );
+        preservedMulti.set(
+          uuid,
+          taskIds.map((taskId) => {
+            const virtualName = getVirtualMultiPingTaskName(taskId);
+            if (virtualName) return emptyPingLine(uuid, taskId, false, "ready", virtualName);
+            return (
+              previousLines?.find((line) => line.taskId === taskId) ??
+              emptyPingLine(uuid, taskId, true, "pending")
+            );
+          }),
+        );
+        continue;
+      }
+      const existing = pingOverviewState.singleItems.get(uuid);
+      if (
+        existing &&
+        previousOverrides[uuid] === nextOverrides[uuid] &&
+        uuid in previousOverrides === uuid in nextOverrides
+      ) {
+        preservedSingle.set(uuid, existing);
       }
     }
-    commitPingOverview(selectionKey, DEFAULT_PING_REFRESH_INTERVAL, preservedItems);
+    commitPingOverview(
+      selectionKey,
+      DEFAULT_PING_REFRESH_INTERVAL,
+      preservedSingle,
+      preservedMulti,
+    );
   }
 
-  if (
-    normalizedVisibleUuids.length > 0 &&
-    !pingRefreshInFlight &&
-    pingRefreshTimer == null
-  ) {
+  if (uuids.length > 0 && !pingRefreshInFlight && pingRefreshTimer == null) {
     void refreshPingOverview();
   }
 }
@@ -510,50 +638,72 @@ function subscribeToPingItem(uuid: string, listener: Listener) {
   }
   listeners.add(listener);
   return () => {
-    listeners?.delete(listener);
-    if (listeners?.size === 0) pingListeners.delete(uuid);
+    listeners.delete(listener);
+    if (listeners.size === 0) pingListeners.delete(uuid);
   };
-}
-
-function getPingSnapshot(uuid: string) {
-  return pingOverviewState.singleItems.get(uuid) ?? EMPTY_PING;
 }
 
 export function useHomepagePingOverview() {
   const { data: me } = useAuth();
   const visibleUuids = useVisibleNodeUuids(me?.logged_in === true);
   const hiddenUuids = useHiddenNodeUuids();
-  const themeSettings = useThemeSettings();
+  const {
+    isReady,
+    homepagePingNodeTaskIds,
+    enableHomepageMultiPing,
+    homepageMultiPingTaskIds,
+    homepageMultiPingNodeTaskIds,
+  } = useThemeSettings();
   const effectiveUuids = useMemo(
     () => visibleUuids.filter((uuid) => !hiddenUuids.has(uuid)),
     [hiddenUuids, visibleUuids],
   );
+  const selection = useMemo<HomepagePingSelection>(
+    () => ({
+      singleOverrides: homepagePingNodeTaskIds,
+      multiEnabled: enableHomepageMultiPing,
+      multiTaskIds: homepageMultiPingTaskIds,
+      nodeMultiTaskIds: homepageMultiPingNodeTaskIds,
+    }),
+    [
+      enableHomepageMultiPing,
+      homepageMultiPingNodeTaskIds,
+      homepageMultiPingTaskIds,
+      homepagePingNodeTaskIds,
+    ],
+  );
 
   useLayoutEffect(() => {
-    if (!themeSettings.isReady) return;
+    if (!isReady) return;
     activeConsumers += 1;
-    ensurePingOverviewStarted(
-      effectiveUuids,
-      themeSettings.homepagePingNodeTaskIds,
-    );
+    ensurePingOverviewStarted(effectiveUuids, selection);
     return () => {
-      activeConsumers = Math.max(0, activeConsumers - 1);
+      activeConsumers -= 1;
       if (activeConsumers === 0) stopPingPolling();
     };
-  }, [effectiveUuids, themeSettings.homepagePingNodeTaskIds, themeSettings.isReady]);
+  }, [effectiveUuids, isReady, selection]);
 }
 
-export function useNodePingOverview(
-  uuid: string,
-  enabled = true,
-): PingOverviewItem {
+export function useNodePingOverview(uuid: string, enabled = true): PingOverviewItem {
   const subscribe = useCallback(
-    (listener: Listener) =>
-      uuid && enabled ? subscribeToPingItem(uuid, listener) : () => undefined,
+    (listener: Listener) => (enabled ? subscribeToPingItem(uuid, listener) : () => undefined),
     [enabled, uuid],
   );
   const getSnapshot = useCallback(
-    () => (uuid && enabled ? getPingSnapshot(uuid) : EMPTY_PING),
+    () => (enabled ? (pingOverviewState.singleItems.get(uuid) ?? EMPTY_PING) : EMPTY_PING),
+    [enabled, uuid],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+export function useNodePingOverviewLines(uuid: string, enabled = true): HomepagePingLine[] {
+  const subscribe = useCallback(
+    (listener: Listener) => (enabled ? subscribeToPingItem(uuid, listener) : () => undefined),
+    [enabled, uuid],
+  );
+  const getSnapshot = useCallback(
+    () =>
+      enabled ? (pingOverviewState.multiLines.get(uuid) ?? EMPTY_PING_LINES) : EMPTY_PING_LINES,
     [enabled, uuid],
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -561,26 +711,20 @@ export function useNodePingOverview(
 
 export function buildPingBuckets(
   ping: Pick<PingOverviewItem, "samples">,
-  count?: number,
+  count = MAX_VISIBLE_HOMEPAGE_PING_BUCKETS,
   now = Date.now(),
 ): PingOverviewBucket[] {
   const totalWindowMs = 60 * 60 * 1000;
-  const requestedCount = count ?? MAX_VISIBLE_HOMEPAGE_PING_BUCKETS;
-  const resolvedCount = Number.isFinite(requestedCount) && requestedCount > 0
-    ? Math.min(240, Math.max(1, Math.round(requestedCount)))
-    : MAX_VISIBLE_HOMEPAGE_PING_BUCKETS;
-  const bucketMs = totalWindowMs / resolvedCount;
+  const bucketMs = totalWindowMs / count;
   const windowStart = now - totalWindowMs;
-  const totals = new Array<number>(resolvedCount).fill(0);
-  const losts = new Array<number>(resolvedCount).fill(0);
-  const positiveSums = new Array<number>(resolvedCount).fill(0);
-  const positiveCounts = new Array<number>(resolvedCount).fill(0);
+  const totals = new Array<number>(count).fill(0);
+  const losts = new Array<number>(count).fill(0);
+  const positiveSums = new Array<number>(count).fill(0);
+  const positiveCounts = new Array<number>(count).fill(0);
 
-  for (const sample of ping.samples ?? []) {
+  for (const sample of ping.samples) {
     if (sample.time < windowStart || sample.time > now) continue;
-    let bucketIndex = Math.floor((sample.time - windowStart) / bucketMs);
-    if (bucketIndex < 0) continue;
-    if (bucketIndex >= resolvedCount) bucketIndex = resolvedCount - 1;
+    const bucketIndex = Math.min(count - 1, Math.floor((sample.time - windowStart) / bucketMs));
     totals[bucketIndex] += 1;
     if (sample.value < 0) losts[bucketIndex] += 1;
     else {
@@ -589,17 +733,14 @@ export function buildPingBuckets(
     }
   }
 
-  return Array.from({ length: resolvedCount }, (_, index) => {
-    const total = totals[index];
-    const lost = Math.round(losts[index]);
-    const positiveCount = positiveCounts[index];
+  return Array.from({ length: count }, (_, index) => {
     const startAt = windowStart + index * bucketMs;
     return {
       index,
-      value: positiveCount > 0 ? positiveSums[index] / positiveCount : null,
-      loss: total > 0 ? (lost / total) * 100 : null,
-      total,
-      lost,
+      value: positiveCounts[index] > 0 ? positiveSums[index] / positiveCounts[index] : null,
+      loss: totals[index] > 0 ? (losts[index] / totals[index]) * 100 : null,
+      total: totals[index],
+      lost: losts[index],
       startAt,
       endAt: startAt + bucketMs,
     };
@@ -614,7 +755,7 @@ export function usePingBuckets(
   const { samples } = ping;
   const now = useMinuteClock(enabled);
   return useMemo(
-    () => enabled ? buildPingBuckets({ samples }, count, now) : EMPTY_PING_BUCKETS,
+    () => (enabled ? buildPingBuckets({ samples }, count, now) : EMPTY_PING_BUCKETS),
     [count, enabled, now, samples],
   );
 }

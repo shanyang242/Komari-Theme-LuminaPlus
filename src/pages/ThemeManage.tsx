@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { InstancePanel } from "@/components/instance/InstancePanel";
 import { PingNodeConfigPanel } from "@/components/theme/PingNodeConfigPanel";
+import { MultiPingNodeConfigPanel } from "@/components/theme/MultiPingNodeConfigPanel";
 import { MerchantLinkConfigPanel } from "@/components/theme/MerchantLinkConfigPanel";
 import { Spinner } from "@/components/ui/Spinner";
 import { Flag } from "@/components/ui/Flag";
@@ -60,7 +61,14 @@ import {
 } from "@/utils/cost";
 import { normalizeNodeIdentityList } from "@/utils/nodeIdentity";
 import {
+  HOMEPAGE_MULTI_PING_TASK_COUNT,
+  isVirtualMultiPingTaskId,
+  normalizeHomepageMultiPingNodeTaskIds,
+  normalizeHomepageMultiPingTaskIds,
   normalizeHomepagePingNodeTaskIds,
+  updateMultiPingSlot,
+  VIRTUAL_MULTI_PING_TASKS,
+  type HomepageMultiPingNodeTaskIds,
   type HomepagePingNodeTaskIds,
 } from "@/utils/pingTasks";
 import {
@@ -151,6 +159,9 @@ function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     hideAdminEntryWhenLoggedOut: settings.hideAdminEntryWhenLoggedOut,
     showPingChart: settings.showPingChart,
     homepagePingNodeTaskIds: settings.homepagePingNodeTaskIds,
+    enableHomepageMultiPing: settings.enableHomepageMultiPing,
+    homepageMultiPingTaskIds: settings.homepageMultiPingTaskIds,
+    homepageMultiPingNodeTaskIds: settings.homepageMultiPingNodeTaskIds,
     nodeMerchantLinks: sortMerchantLinks(settings.nodeMerchantLinks),
     fakePingForUnbound: settings.fakePingForUnbound,
     showHomeOverview: settings.showHomeOverview,
@@ -456,6 +467,79 @@ const PingNodeConfigControl = memo(function PingNodeConfigControl({
   );
 });
 
+const MultiPingNodeConfigControl = memo(function MultiPingNodeConfigControl({
+  clients,
+  tasks,
+  globalTaskIds,
+  nodeTaskIds,
+  configuredNodeCount,
+  fakePingForUnbound,
+  disabled,
+  saving,
+  saveDisabled,
+  saveError,
+  onChange,
+  onSave,
+}: {
+  clients: AdminClient[];
+  tasks: PingTask[];
+  globalTaskIds: number[];
+  nodeTaskIds: HomepageMultiPingNodeTaskIds;
+  configuredNodeCount: number;
+  fakePingForUnbound: boolean;
+  disabled: boolean;
+  saving: boolean;
+  saveDisabled: boolean;
+  saveError: string | null;
+  onChange: (next: HomepageMultiPingNodeTaskIds) => void;
+  onSave: () => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-primary)]">
+            <SlidersHorizontal size={14} />
+            实例三网线路
+          </div>
+          <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+            {configuredNodeCount} / {clients.length} 台实例单独配置
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          className="theme-manage-button is-compact"
+        >
+          <SlidersHorizontal size={13} />
+          配置实例线路
+        </button>
+      </div>
+
+      {open && (
+        <MultiPingNodeConfigPanel
+          open
+          clients={clients}
+          tasks={tasks}
+          globalTaskIds={globalTaskIds}
+          nodeTaskIds={nodeTaskIds}
+          fakePingForUnbound={fakePingForUnbound}
+          saving={saving}
+          saveDisabled={saveDisabled}
+          saveError={saveError}
+          onChange={onChange}
+          onClose={close}
+          onSave={onSave}
+        />
+      )}
+    </>
+  );
+});
+
 const MerchantLinkConfigControl = memo(function MerchantLinkConfigControl({
   clients,
   clientsKnown,
@@ -632,6 +716,43 @@ export function ThemeManage() {
 
   const sortedTasks = useMemo(() => sortTasks(pingTasks ?? []), [pingTasks]);
   const sortedClients = useMemo(() => sortClients(adminClients ?? []), [adminClients]);
+
+  const toggleMultiPing = useCallback(
+    (enabled: boolean) => {
+      editVersionRef.current += 1;
+      setDraft((prev) => ({
+        ...prev,
+        enableHomepageMultiPing: enabled,
+        homepageMultiPingTaskIds:
+          enabled && prev.homepageMultiPingTaskIds.length < HOMEPAGE_MULTI_PING_TASK_COUNT
+            ? normalizeHomepageMultiPingTaskIds([
+                ...prev.homepageMultiPingTaskIds,
+                ...sortedTasks.map((task) => task.id),
+                ...VIRTUAL_MULTI_PING_TASKS.map((task) => task.id),
+              ])
+            : prev.homepageMultiPingTaskIds,
+      }));
+    },
+    [sortedTasks],
+  );
+  const patchMultiPingSlot = useCallback((slot: number, rawValue: string) => {
+    editVersionRef.current += 1;
+    setDraft((prev) => ({
+      ...prev,
+      homepageMultiPingTaskIds: updateMultiPingSlot(
+        prev.homepageMultiPingTaskIds,
+        slot,
+        rawValue === "" ? null : Number(rawValue),
+      ),
+    }));
+  }, []);
+  const patchNodeMultiPingTaskIds = useCallback((next: HomepageMultiPingNodeTaskIds) => {
+    editVersionRef.current += 1;
+    setDraft((prev) => ({
+      ...prev,
+      homepageMultiPingNodeTaskIds: normalizeHomepageMultiPingNodeTaskIds(next),
+    }));
+  }, []);
 
   // 用一次性 getNodes 替代 useAllNodeMeta，避免在设置页启动常驻 wsStore 轮询
   const { data: allMeta = [] } = useQuery({
@@ -825,7 +946,11 @@ export function ThemeManage() {
   );
   const isDirty =
     draftSignature !== sourceSignature || costRateApiUrlDirty || merchantLinksDirty;
-  const hasValidationError = draftCostRateApiUrlInvalid || draftMerchantLinksInvalid;
+  const draftMultiPingInvalid =
+    draft.enableHomepageMultiPing &&
+    draft.homepageMultiPingTaskIds.length !== HOMEPAGE_MULTI_PING_TASK_COUNT;
+  const hasValidationError =
+    draftCostRateApiUrlInvalid || draftMerchantLinksInvalid || draftMultiPingInvalid;
 
   useEffect(() => {
     if (isDirty) setMessage(null);
@@ -846,6 +971,11 @@ export function ThemeManage() {
         Object.prototype.hasOwnProperty.call(draft.homepagePingNodeTaskIds, client.uuid),
       ).length,
     [draft.homepagePingNodeTaskIds, sortedClients],
+  );
+  const multiPingConfiguredNodeCount = useMemo(
+    () =>
+      sortedClients.filter((client) => client.uuid in draft.homepageMultiPingNodeTaskIds).length,
+    [draft.homepageMultiPingNodeTaskIds, sortedClients],
   );
   const merchantConfiguredNodeCount = useMemo(
     () =>
@@ -1428,29 +1558,114 @@ export function ThemeManage() {
               ? "载入中"
               : !tasksReady
                 ? "读取失败"
-                : `${sortedTasks.length} 个任务`}
+                : draft.enableHomepageMultiPing
+                  ? `已覆盖 ${multiPingConfiguredNodeCount} 台`
+                  : `${sortedTasks.length} 个任务`}
           </div>
         }
       >
         <div className="flex flex-col gap-4">
-          <div className="surface-inset px-4 py-4">
-            <p className="mb-4 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-              默认自动读取 Komari 后台绑定：单个探测点直接显示；多个探测点按任务权重顺序显示最前项。
-              仅在个别实例需要例外时使用手动配置。
-            </p>
-            <PingNodeConfigControl
-              clients={sortedClients}
-              tasks={sortedTasks}
-              overrides={draft.homepagePingNodeTaskIds}
-              configuredNodeCount={pingConfiguredNodeCount}
-              fakePingForUnbound={draft.fakePingForUnbound}
-              disabled={clientsLoading || tasksLoading || !clientsReady || !tasksReady}
-              saving={saving}
-              saveError={error ?? merchantLinksValidationError}
-              saveDisabled={!isDirty || hasValidationError}
-              onChange={patchPingNodeTaskIds}
-              onSave={handleSave}
-            />
+          <div className="surface-inset flex flex-col gap-4 px-4 py-4">
+            <label className="flex items-center justify-between gap-4">
+              <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                开启三网模式
+              </span>
+              <input
+                type="checkbox"
+                checked={draft.enableHomepageMultiPing}
+                onChange={(event) => toggleMultiPing(event.target.checked)}
+                className="h-4 w-4 shrink-0 accent-[var(--accent-500)]"
+              />
+            </label>
+
+            {draft.enableHomepageMultiPing ? (
+              <>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {Array.from({ length: HOMEPAGE_MULTI_PING_TASK_COUNT }, (_, slot) => {
+                    const taskId = draft.homepageMultiPingTaskIds[slot];
+                    return (
+                      <label key={slot} className="min-w-0">
+                        <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-secondary)]">
+                          线路 {slot + 1}
+                        </span>
+                        <select
+                          value={taskId ?? ""}
+                          onChange={(event) => patchMultiPingSlot(slot, event.target.value)}
+                          aria-label={`三网线路 ${slot + 1}`}
+                          className="surface-inset w-full px-3 py-2 text-[13px] text-[var(--text-primary)] outline-none"
+                        >
+                          {taskId == null && <option value="">选择 Ping 任务</option>}
+                          {taskId != null &&
+                            !isVirtualMultiPingTaskId(taskId) &&
+                            !sortedTasks.some((task) => task.id === taskId) && (
+                              <option value={taskId}>任务 #{taskId}（不可用）</option>
+                            )}
+                          {sortedTasks.length > 0 && (
+                            <optgroup label="探测点">
+                              {sortedTasks.map((task) => (
+                                <option key={task.id} value={task.id}>
+                                  {task.name || `任务 #${task.id}`}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="不绑定（模拟）">
+                            {VIRTUAL_MULTI_PING_TASKS.map((task) => (
+                              <option key={task.id} value={task.id}>
+                                {task.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
+                    );
+                  })}
+                </div>
+                {draftMultiPingInvalid && (
+                  <p role="alert" className="text-[12px] text-[var(--status-offline)]">
+                    请选满 3 个不同的 Ping 任务
+                  </p>
+                )}
+                <div className="border-t border-[var(--hairline)] pt-4">
+                  <MultiPingNodeConfigControl
+                    clients={sortedClients}
+                    tasks={sortedTasks}
+                    globalTaskIds={draft.homepageMultiPingTaskIds}
+                    nodeTaskIds={draft.homepageMultiPingNodeTaskIds}
+                    configuredNodeCount={multiPingConfiguredNodeCount}
+                    fakePingForUnbound={draft.fakePingForUnbound}
+                    disabled={
+                      draftMultiPingInvalid ||
+                      clientsLoading ||
+                      tasksLoading ||
+                      !clientsReady ||
+                      !tasksReady
+                    }
+                    saving={saving}
+                    saveError={error ?? merchantLinksValidationError}
+                    saveDisabled={!isDirty || hasValidationError}
+                    onChange={patchNodeMultiPingTaskIds}
+                    onSave={handleSave}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="border-t border-[var(--hairline)] pt-4">
+                <PingNodeConfigControl
+                  clients={sortedClients}
+                  tasks={sortedTasks}
+                  overrides={draft.homepagePingNodeTaskIds}
+                  configuredNodeCount={pingConfiguredNodeCount}
+                  fakePingForUnbound={draft.fakePingForUnbound}
+                  disabled={clientsLoading || tasksLoading || !clientsReady || !tasksReady}
+                  saving={saving}
+                  saveError={error ?? merchantLinksValidationError}
+                  saveDisabled={!isDirty || hasValidationError}
+                  onChange={patchPingNodeTaskIds}
+                  onSave={handleSave}
+                />
+              </div>
+            )}
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">

@@ -22,6 +22,25 @@ describe("normalizeThemeSettings", () => {
     expect(normalizeThemeSettings({}).homepagePingNodeTaskIds).toEqual({});
   });
 
+  it("normalizes homepage multi-ping settings", () => {
+    const defaults = normalizeThemeSettings({});
+    expect(defaults.enableHomepageMultiPing).toBe(false);
+    expect(defaults.homepageMultiPingTaskIds).toEqual([]);
+    expect(defaults.homepageMultiPingNodeTaskIds).toEqual({});
+
+    const resolved = normalizeThemeSettings({
+      enableHomepageMultiPing: true,
+      homepageMultiPingTaskIds: [3, -1, -4, 1, 3, 2],
+      homepageMultiPingNodeTaskIds: {
+        "node-a": [4, -1, 6],
+        "node-b": [1, 2],
+      },
+    });
+    expect(resolved.enableHomepageMultiPing).toBe(true);
+    expect(resolved.homepageMultiPingTaskIds).toEqual([3, -1, 1]);
+    expect(resolved.homepageMultiPingNodeTaskIds).toEqual({ "node-a": [4, -1, 6] });
+  });
+
   it("normalizes manually configured merchant links without deriving favicons", () => {
     const resolved = normalizeThemeSettings({
       nodeMerchantLinks: {

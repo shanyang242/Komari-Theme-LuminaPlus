@@ -80,10 +80,10 @@ describe("homepage single-ping polling selection", () => {
     expect(loadTasks).toHaveBeenCalledOnce();
     expect(load).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenCalledWith(1, 3, expect.objectContaining({
-      entityIds: ["node-a", "node-b"],
+      entityIds: ["node-b"],
     }));
     expect(load).toHaveBeenCalledWith(1, 9, expect.objectContaining({
-      entityIds: ["node-a", "node-b"],
+      entityIds: ["node-a"],
     }));
     expect(result.selectedTaskIdsByClient).toEqual(new Map([
       ["node-a", 9],
@@ -128,7 +128,7 @@ describe("homepage single-ping polling selection", () => {
     const result = await buildPingOverviewMap(
       1,
       ["node-a"],
-      { "node-a": 99 },
+      { singleOverrides: { "node-a": 99 } },
       undefined,
       load,
       async () => [task(1, 1, ["node-a"])],
@@ -154,7 +154,7 @@ describe("homepage single-ping polling selection", () => {
     const result = await buildPingOverviewMap(
       1,
       ["node-a"],
-      { "node-a": null },
+      { singleOverrides: { "node-a": null } },
       undefined,
       load,
       async () => [task(1, 1, ["node-a"])],
@@ -291,5 +291,148 @@ describe("homepage single-ping polling selection", () => {
     controller.abort();
     await expect(pending).rejects.toThrow("aborted");
     expect(receivedSignal?.aborted).toBe(true);
+  });
+});
+
+describe("homepage multi-ping polling selection", () => {
+  const publicTasks = [
+    task(1, 1, ["node-a", "node-b"]),
+    task(2, 2, ["node-a", "node-b"]),
+    task(3, 3, ["node-a"]),
+    task(4, 4, ["node-b"]),
+  ];
+  const record = (taskId: number, client: string, value: number) => ({
+    task_id: taskId,
+    time: NOW,
+    value,
+    client,
+  });
+
+  it("requests each carrier task once for the nodes that use it", async () => {
+    const load = vi.fn(async (_hours?: number, taskId?: number) => ({
+      records: [record(taskId!, "node-a", taskId! * 10), record(taskId!, "node-b", taskId! * 11)],
+      tasks: publicTasks,
+    }));
+
+    const result = await buildPingOverviewMap(
+      1,
+      ["node-a", "node-b"],
+      {
+        multiEnabled: true,
+        multiTaskIds: [1, 2, 3],
+        nodeMultiTaskIds: { "node-b": [2, 3, 4] },
+      },
+      undefined,
+      load,
+      async () => publicTasks,
+    );
+
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(load).toHaveBeenCalledWith(1, 1, expect.objectContaining({ entityIds: ["node-a"] }));
+    expect(load).toHaveBeenCalledWith(1, 2, expect.objectContaining({ entityIds: ["node-a", "node-b"] }));
+    expect(load).toHaveBeenCalledWith(1, 3, expect.objectContaining({ entityIds: ["node-a", "node-b"] }));
+    expect(load).toHaveBeenCalledWith(1, 4, expect.objectContaining({ entityIds: ["node-b"] }));
+    expect(result.singleItems.size).toBe(0);
+    expect(result.multiLines.get("node-a")?.map((line) => [line.taskId, line.lastValue])).toEqual([
+      [1, 10],
+      [2, 20],
+      [3, 30],
+    ]);
+    expect(result.multiLines.get("node-b")?.map((line) => [line.taskId, line.lastValue])).toEqual([
+      [2, 22],
+      [3, 33],
+      [4, 44],
+    ]);
+  });
+
+  it("marks lines whose task is not bound to the node as unassigned", async () => {
+    const result = await buildPingOverviewMap(
+      1,
+      ["node-b"],
+      { multiEnabled: true, multiTaskIds: [1, 2, 3] },
+      undefined,
+      async () => ({ records: [], tasks: publicTasks }),
+      async () => publicTasks,
+    );
+
+    expect(result.multiLines.get("node-b")?.map((line) => [line.taskId, line.isAssigned])).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
+    ]);
+  });
+
+  it("falls back to single-ping selection until three tasks are chosen", async () => {
+    const load = vi.fn(async () => ({ records: [record(1, "node-a", 5)], tasks: publicTasks }));
+    const result = await buildPingOverviewMap(
+      1,
+      ["node-a"],
+      { multiEnabled: true, multiTaskIds: [1, 2] },
+      undefined,
+      load,
+      async () => publicTasks,
+    );
+
+    expect(result.multiLines.size).toBe(0);
+    expect(result.singleItems.get("node-a")?.lastValue).toBe(5);
+  });
+
+  it("handles mixed real and virtual presets without requesting virtual tasks", async () => {
+    const load = vi.fn(async (_hours?: number, taskId?: number) => ({
+      records: [record(taskId!, "node-a", 15)],
+      tasks: publicTasks,
+    }));
+    const loadTasks = vi.fn(async () => publicTasks);
+
+    const result = await buildPingOverviewMap(
+      1,
+      ["node-a"],
+      {
+        multiEnabled: true,
+        multiTaskIds: [1, 2, 3],
+        nodeMultiTaskIds: { "node-a": [-1, 2, -3] },
+      },
+      undefined,
+      load,
+      loadTasks,
+    );
+
+    expect(loadTasks).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith(1, 2, expect.objectContaining({ entityIds: ["node-a"] }));
+    expect(
+      result.multiLines.get("node-a")?.map((line) => [line.taskId, line.taskName, line.isAssigned, line.lastValue]),
+    ).toEqual([
+      [-1, "CMCC", false, null],
+      [2, "Task 2", true, 15],
+      [-3, "CTCC", false, null],
+    ]);
+  });
+
+  it("skips all network requests when global defaults use virtual presets", async () => {
+    const load = vi.fn();
+    const loadTasks = vi.fn();
+
+    const result = await buildPingOverviewMap(
+      1,
+      ["node-a"],
+      {
+        multiEnabled: true,
+        multiTaskIds: [-1, -2, -3],
+      },
+      undefined,
+      load,
+      loadTasks,
+    );
+
+    expect(loadTasks).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(
+      result.multiLines.get("node-a")?.map((line) => [line.taskId, line.taskName, line.isAssigned]),
+    ).toEqual([
+      [-1, "CMCC", false],
+      [-2, "CUCC", false],
+      [-3, "CTCC", false],
+    ]);
   });
 });

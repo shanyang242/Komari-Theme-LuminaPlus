@@ -6,6 +6,8 @@ import { buildNodeIdentitySet, nodeMatchesIdentitySet, normalizeNodeIdentityList
 
 const COST_TARGET_CURRENCY = "CNY";
 export const DEFAULT_COST_RATE_API_URL = "https://api.frankfurter.dev/v2/rates?base=USD";
+// 仅在默认端点请求失败时使用:同为 ECB 参考汇率,Frankfurter v1 `latest` 格式。自定义端点不受影响。
+export const FALLBACK_COST_RATE_API_URL = "https://allratestoday.com/api/compat/frankfurter/latest?base=USD";
 const RATE_CACHE_TTL_MS = 60 * 60 * 1000;
 // Legacy key retained so existing users keep their cached exchange rates after the rename.
 const RATE_CACHE_KEY_PREFIX = "komaritheme:cost-rates:";
@@ -462,9 +464,9 @@ export async function getExchangeRates(
   const cached = options.ignoreCache ? null : readRateCache(cacheKey, fallbackBase);
   if (cached) return cached;
 
-  try {
+  const fetchRates = async (url: string): Promise<ExchangeRateData> => {
     const response = await fetchWithTimeout(
-      rateApiUrl,
+      url,
       { cache: "no-store", signal: options.signal },
       RATE_REQUEST_TIMEOUT_MS,
     );
@@ -476,10 +478,22 @@ export async function getExchangeRates(
       await response.json(),
       fallbackBase,
     );
-    const data: ExchangeRateData = {
+    return {
       ...parsed,
       time: Date.now(),
     };
+  };
+
+  try {
+    let data: ExchangeRateData;
+    try {
+      data = await fetchRates(rateApiUrl);
+    } catch (error) {
+      if (options.signal?.aborted || rateApiUrl !== DEFAULT_COST_RATE_API_URL) throw error;
+      data = await fetchRates(FALLBACK_COST_RATE_API_URL).catch(() => {
+        throw error;
+      });
+    }
     writeRateCache(cacheKey, data);
     return data;
   } catch (error) {

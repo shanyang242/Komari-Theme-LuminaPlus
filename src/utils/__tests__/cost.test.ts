@@ -11,6 +11,7 @@ import {
   normalizeCostRateApiUrl,
   parseRatePayload,
   DEFAULT_COST_RATE_API_URL,
+  FALLBACK_COST_RATE_API_URL,
 } from "@/utils/cost";
 import type { NodeInfo } from "@/types/komari";
 
@@ -514,6 +515,39 @@ describe("cost helpers", () => {
     await expect(getExchangeRates(url, { ignoreCache: true })).resolves.toMatchObject({
       rates: { CNY: 7 },
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the fallback endpoint when the default endpoint fails", async () => {
+    const entries = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (name: string) => entries.get(name) ?? null,
+      setItem: (name: string, value: string) => entries.set(name, value),
+    });
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url === FALLBACK_COST_RATE_API_URL
+          ? new Response(JSON.stringify({ base: "USD", rates: { CNY: 7.1, EUR: 0.9 } }), { status: 200 })
+          : new Response("unavailable", { status: 503 }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getExchangeRates(DEFAULT_COST_RATE_API_URL, { ignoreCache: true })).resolves.toMatchObject({
+      base: "USD",
+      rates: { USD: 1, CNY: 7.1, EUR: 0.9 },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not use the fallback endpoint for a custom rate URL", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+    const fetchMock = vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getExchangeRates("https://rates.test/custom", { ignoreCache: true })).rejects.toThrow(
+      "rate http 503",
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

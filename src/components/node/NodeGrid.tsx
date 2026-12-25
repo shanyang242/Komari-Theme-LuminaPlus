@@ -104,7 +104,7 @@ function HomeOverviewCards({
 }: {
   visibleUuidSet: ReadonlySet<string>;
   mapBackground: boolean;
-  costSummary: { remainingCny: number; premiumTotalCny: number } | null;
+  costSummary: ReturnType<typeof calculateCostSummary> | null;
   costLoading: boolean;
   showCosts: boolean;
   showDetailButton: boolean;
@@ -156,7 +156,9 @@ function HomeOverviewCards({
       : costLoading
         ? "计算中"
         : "—";
-  const premiumValue = showCosts && costSummary
+  const premiumValue = showCosts && costSummary?.details.some(
+    (detail) => !detail.billingIgnored && detail.premiumCny !== 0,
+  )
     ? formatSignedCny(costSummary.premiumTotalCny)
     : null;
   const premiumTone = costSummary
@@ -568,33 +570,40 @@ export function NodeGrid() {
     );
   }
 
+  const groupTabs = showGroupTabs && (
+    <GroupTabs
+      groups={groupOptions}
+      selectedGroup={selectedGroup}
+      onSelectGroup={setSelectedGroup}
+    />
+  );
+  const regionTabs = showRegionBar && (
+    <RegionTabs
+      regions={regionOptions}
+      selectedRegion={selectedRegion}
+      onSelectRegion={setSelectedRegion}
+      mapGridClassName={mapBackgroundEnabled ? gridClassName : undefined}
+      mapGridStyle={mapBackgroundEnabled ? gridTemplateStyle : undefined}
+    />
+  );
+
   return (
     <>
       {homeHeader}
-      {showGroupTabs && (
-        <div
-          className={
-            mapBackgroundEnabled
-              ? `${gridClassName} home-controls-bar mb-4`
-              : "home-controls-bar mb-4"
-          }
-          style={mapBackgroundEnabled ? gridTemplateStyle : undefined}
-        >
-          <GroupTabs
-            groups={groupOptions}
-            selectedGroup={selectedGroup}
-            onSelectGroup={setSelectedGroup}
-          />
+      {mapBackgroundEnabled ? (
+        <>
+          {groupTabs && (
+            <div className={`${gridClassName} home-controls-bar mb-4`} style={gridTemplateStyle}>
+              {groupTabs}
+            </div>
+          )}
+          {regionTabs}
+        </>
+      ) : (groupTabs || regionTabs) && (
+        <div className="home-list-filters">
+          {groupTabs}
+          {regionTabs}
         </div>
-      )}
-      {showRegionBar && (
-        <RegionTabs
-          regions={regionOptions}
-          selectedRegion={selectedRegion}
-          onSelectRegion={setSelectedRegion}
-          mapGridClassName={mapBackgroundEnabled ? gridClassName : undefined}
-          mapGridStyle={mapBackgroundEnabled ? gridTemplateStyle : undefined}
-        />
       )}
       {gridElement}
     </>

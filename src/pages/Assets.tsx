@@ -26,14 +26,13 @@ import {
 } from "@/utils/renewalReminder";
 import { canViewCosts } from "@/utils/themeSettings";
 
-const TABLE_COLUMNS = [
-  { label: "节点" },
-  { label: "价格", numeric: true, sortKey: "price" },
-  { label: "剩余价值", numeric: true, sortKey: "remaining" },
-  { label: "溢价", numeric: true },
-  { label: "回本状态", numeric: true },
-  { label: "到期", numeric: true },
-] as const;
+type AssetDetail = ReturnType<typeof calculateCostSummary>["details"][number];
+
+function hasPayback(detail: AssetDetail) {
+  return detail.premiumCny !== 0 &&
+    (detail.priceCny > 0 || detail.note === "免费") &&
+    detail.payback.status !== "unconfigured";
+}
 
 type AssetSort =
   | { key: "weight"; direction: "asc" }
@@ -155,6 +154,17 @@ export function Assets() {
 
   const hasPremium =
     summary?.details.some((detail) => !detail.billingIgnored && detail.premiumCny !== 0) ?? false;
+  // 明细包含已忽略费用的节点，正负溢价也可能互相抵消。
+  const showPremiumColumn = detailRows.some((detail) => detail.premiumCny !== 0);
+  const showPaybackColumn = detailRows.some(hasPayback);
+  const tableColumns = [
+    { label: "节点" },
+    { label: "价格", numeric: true, sortKey: "price" },
+    { label: "剩余价值", numeric: true, sortKey: "remaining" },
+    { label: "溢价", numeric: true, visible: showPremiumColumn },
+    { label: "回本状态", numeric: true, visible: showPaybackColumn },
+    { label: "到期", numeric: true },
+  ] as const;
   const ledgerRows: Array<{
     label: string;
     value: string;
@@ -244,7 +254,7 @@ export function Assets() {
                 <table className="assets-table">
                   <thead>
                     <tr>
-                      {TABLE_COLUMNS.map((column) => (
+                      {tableColumns.filter((column) => !("visible" in column) || column.visible).map((column) => (
                         <th
                           key={column.label}
                           data-numeric={("numeric" in column && column.numeric) || undefined}
@@ -324,21 +334,20 @@ export function Assets() {
                         >
                           {hasConvertedPrice ? formatCnyMoney(detail.remainingCny) : "—"}
                         </td>
-                        <td data-numeric>
-                          {detail.premiumCny !== 0 ? (
-                            <span style={{ color: premiumTone(detail.premiumCny) }}>
-                              {formatSignedCny(detail.premiumCny)}
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td data-numeric>
-                          {detail.premiumCny !== 0 &&
-                          (hasConvertedPrice || detail.note === "免费")
-                            ? formatCostPayback(detail.payback)
-                            : "—"}
-                        </td>
+                        {showPremiumColumn && (
+                          <td data-numeric>
+                            {detail.premiumCny !== 0 ? (
+                              <span style={{ color: premiumTone(detail.premiumCny) }}>
+                                {formatSignedCny(detail.premiumCny)}
+                              </span>
+                            ) : "—"}
+                          </td>
+                        )}
+                        {showPaybackColumn && (
+                          <td data-numeric>
+                            {hasPayback(detail) ? formatCostPayback(detail.payback) : "—"}
+                          </td>
+                        )}
                         <td data-numeric>
                           {reminder ? (
                             <span
@@ -418,9 +427,7 @@ export function Assets() {
                       </div>
                       <div className="cost-summary-detail-meta">
                         <span className="cost-summary-price-chip">{priceLabel}</span>
-                        {detail.premiumCny !== 0 &&
-                          (detail.regularPriceCny != null || detail.premiumCny < 0) &&
-                          (hasConvertedPrice || detail.note === "免费") && (
+                        {hasPayback(detail) && (
                           <span
                             className="cost-summary-premium-chip"
                             title="按收购日起正价与当前续费价的累计价差计算"

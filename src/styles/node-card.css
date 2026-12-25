@@ -532,10 +532,6 @@
   height: 11px;
 }
 
-.multi-ping-buckets .health-bar-row {
-  height: 100%;
-}
-
 .multi-ping-status.is-compact {
   align-items: stretch;
   gap: 14px;
@@ -570,8 +566,6 @@
 
 .health-bar-row {
   display: block;
-  width: 100%;
-  height: 16px;
 }
 
 .server-card-footer {

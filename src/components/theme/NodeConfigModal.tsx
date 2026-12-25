@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -119,6 +119,7 @@ export function NodeConfigModal({
     () => initialSelectedUuid ?? clients[0]?.uuid ?? "",
   );
   const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const groups = useMemo(
@@ -175,18 +176,35 @@ export function NodeConfigModal({
     }
   }, [effectiveGroup, group]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
+    const opener = document.activeElement;
+    const root = document.getElementById("root");
+    const wasInert = root?.inert ?? false;
     const previousOverflow = document.body.style.overflow;
+    // 面板通过 portal 挂在 body 下，禁用背景不影响面板内的控件。
+    if (root) root.inert = true;
     document.body.style.overflow = "hidden";
     closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      if (event.key !== "Tab" || !panelRef.current) return;
+      const controls = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]"),
+      ).filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
+      if (root) root.inert = wasInert;
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, [onClose, open]);
 
@@ -202,6 +220,7 @@ export function NodeConfigModal({
   return createPortal(
     <div className="ping-config-backdrop" onMouseDown={onClose}>
       <section
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

@@ -1,4 +1,3 @@
-import type { HomeNodeSummary } from "@/services/wsStore";
 import { getDisplayRegionCode } from "@/utils/geo";
 
 export const HOME_ALL_GROUP = "__all__";
@@ -28,7 +27,7 @@ function regionRank(code: string): number {
 }
 
 export function getHomeRegionOptions(
-  nodes: ReadonlyArray<Pick<HomeNodeSummary, "region">>,
+  nodes: ReadonlyArray<{ region: string }>,
 ): HomeRegionOption[] {
   const counts = new Map<string, number>();
   for (const node of nodes) {
@@ -62,12 +61,12 @@ function dedupeGroupLabels(groups: Iterable<string | null | undefined>): string[
 }
 
 export function getHomeGroupOptions(
-  nodes: ReadonlyArray<Pick<HomeNodeSummary, "group">>,
+  nodes: ReadonlyArray<{ group: string }>,
 ) {
   return dedupeGroupLabels(nodes.map((node) => node.group));
 }
 
-export function moveOfflineHomeNodesLast<T extends Pick<HomeNodeSummary, "online">>(
+export function moveOfflineHomeNodesLast<T extends { online: boolean | null }>(
   nodes: readonly T[],
 ): T[] {
   const available: T[] = [];

@@ -21,10 +21,6 @@ type StoreStatusSnapshot = {
 
 export interface HomeNodeSummary {
   uuid: string;
-  group: string;
-  region: string;
-  hidden: boolean;
-  weight: number;
   online: boolean | null;
   trafficUp: number;
   trafficDown: number;
@@ -982,10 +978,6 @@ export function getHomeNodeSummariesSnapshot(): HomeNodeSummary[] {
       const metrics = state.metricsByUuid[uuid];
       return {
         uuid,
-        group: String(meta.group || "").trim(),
-        region: String(meta.region || "").trim(),
-        hidden: meta.hidden,
-        weight: meta.weight,
         online: metrics?.online ?? null,
         trafficUp: metrics?.trafficUp ?? 0,
         trafficDown: metrics?.trafficDown ?? 0,
@@ -1002,10 +994,6 @@ export function getHomeNodeSummariesSnapshot(): HomeNodeSummary[] {
       return (
         prev &&
         prev.uuid === item.uuid &&
-        prev.group === item.group &&
-        prev.region === item.region &&
-        prev.hidden === item.hidden &&
-        prev.weight === item.weight &&
         prev.online === item.online &&
         prev.trafficUp === item.trafficUp &&
         prev.trafficDown === item.trafficDown &&

@@ -1,23 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { HomeNodeSummary } from "@/services/wsStore";
-import { getHomeGroupOptions, moveOfflineHomeNodesLast } from "@/utils/homeNodes";
+import { getHomeGroupOptions, getHomeRegionOptions, moveOfflineHomeNodesLast } from "@/utils/homeNodes";
 
-function node(partial: Partial<HomeNodeSummary> & Pick<HomeNodeSummary, "uuid">): HomeNodeSummary {
-  return {
-    group: "",
-    hidden: false,
-    region: "",
-    online: true,
-    trafficDown: 0,
-    trafficUp: 0,
-    netDown: 0,
-    netUp: 0,
-    weight: 0,
-    ...partial,
-  };
+function node(partial: { uuid: string; group?: string; online?: boolean | null; weight?: number }) {
+  return { group: "", online: true, ...partial };
 }
 
 describe("home node helpers", () => {
+  it("counts regions from node metadata without traffic data", () => {
+    expect(getHomeRegionOptions([{ region: "JP" }, { region: "HK" }, { region: "JP" }]))
+      .toEqual([{ code: "HK", count: 1 }, { code: "JP", count: 2 }]);
+  });
+
   it("moves only explicitly offline instances to the end", () => {
     const nodes = [
       node({ uuid: "offline-a", online: false, weight: 1 }),

@@ -1,5 +1,5 @@
 import { memo, useCallback, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { InstanceLink } from "@/components/instance/InstanceLink";
 import {
   Cpu,
   Gauge,
@@ -187,13 +187,13 @@ function NodeCardHeader({
       <div className="server-card-title-block">
         <div className="server-card-title-row">
           <Flag region={node.region} size={15} />
-          <Link
-            to={`/instance/${encodeURIComponent(node.uuid)}`}
+          <InstanceLink
+            uuid={node.uuid}
             className="server-card-title-link"
             title={node.name}
           >
             {node.name}
-          </Link>
+          </InstanceLink>
         </div>
         {(subtitle || node.ipv4 || node.ipv6) && (
           <div className="server-card-subtitle-row">
@@ -211,14 +211,14 @@ function NodeCardHeader({
           link={merchantLink}
           className="server-card-detail-link"
         />
-        <Link
-          to={`/instance/${encodeURIComponent(node.uuid)}`}
+        <InstanceLink
+          uuid={node.uuid}
           className="server-card-detail-link"
           title={detailLabels.title}
           aria-label={detailLabels.ariaLabel}
         >
           <OsLogo value={node.os} size={15} />
-        </Link>
+        </InstanceLink>
       </div>
     </header>
   );

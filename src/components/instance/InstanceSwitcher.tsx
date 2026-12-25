@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { useNodeOnlineSummaries } from "@/hooks/useNode";
 import { useVisibleNodes } from "@/hooks/useVisibleNodes";
@@ -15,6 +15,7 @@ export function InstanceSwitcher({ currentUuid }: { currentUuid: string }) {
   const visibleMeta = useVisibleNodes();
   const onlineSummaries = useNodeOnlineSummaries();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [open, setOpen] = useState(false);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -69,7 +70,10 @@ export function InstanceSwitcher({ currentUuid }: { currentUuid: string }) {
   const select = (uuid: string) => {
     triggerRef.current?.focus();
     setOpen(false);
-    if (uuid !== currentUuid) navigate(`/instance/${encodeURIComponent(uuid)}`);
+    if (uuid !== currentUuid) {
+      // 从列表进入时，切换实例不在该列表与详情之间插入额外历史条目。
+      navigate(`/instance/${encodeURIComponent(uuid)}`, { replace: state?.fromList, state });
+    }
   };
 
   const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {

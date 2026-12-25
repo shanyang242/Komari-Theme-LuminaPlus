@@ -1,5 +1,5 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { startTransition, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import "uplot/dist/uPlot.min.css";
 import { InstanceDetails } from "@/components/instance/InstanceDetails";
@@ -75,6 +75,19 @@ export function resolveInstanceAccessState({
   return "ready";
 }
 
+function InstanceBack() {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const label = <><ChevronLeft size={14} />返回</>;
+  return state?.fromList ? (
+    <button type="button" className="instance-page-back" onClick={() => navigate(-1)}>
+      {label}
+    </button>
+  ) : (
+    <Link to="/" className="instance-page-back">{label}</Link>
+  );
+}
+
 export function Instance() {
   const { uuid } = useParams<{ uuid: string }>();
   const { data: config } = usePublicConfig();
@@ -96,10 +109,6 @@ export function Instance() {
     [config?.ping_record_preserve_time],
   );
   const showPingChart = themeSettings.isReady && themeSettings.showPingChart;
-
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [uuid]);
 
   useEffect(() => {
     if (!loadRanges.some((range) => range.value === loadHours)) {
@@ -144,10 +153,7 @@ export function Instance() {
         : null;
     return (
       <div className="flex flex-col gap-5 py-2">
-        <Link to="/" className="instance-page-back">
-          <ChevronLeft size={14} />
-          返回
-        </Link>
+        <InstanceBack />
         <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
           {message ? (
             <>
@@ -166,13 +172,7 @@ export function Instance() {
 
   return (
     <div className="flex flex-col gap-3 py-2 min-[721px]:gap-5">
-      <Link
-        to="/"
-        className="instance-page-back"
-      >
-        <ChevronLeft size={14} />
-        返回
-      </Link>
+      <InstanceBack />
       <InstanceDetails key={uuid} uuid={uuid} />
       <div className="instance-chart-controls">
         <div className="instance-segmented">

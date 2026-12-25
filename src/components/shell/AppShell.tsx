@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { Lock } from "lucide-react";
 import { BackgroundLayer } from "./BackgroundLayer";
 import { Spinner } from "@/components/ui/Spinner";
@@ -43,6 +43,7 @@ export function AppShell() {
   const isCheckingShell = isCheckingAccess || isCheckingHomeData;
   return (
     <div className="relative flex min-h-screen flex-col">
+      <ScrollRestoration />
       <PwaPullToRefresh active={pullRefreshActive} />
       <BackgroundLayer isHomeDashboard={isHomeDashboard} />
       <main className="app-main flex-1 px-3 pb-8 sm:px-5 md:px-6 lg:px-8">

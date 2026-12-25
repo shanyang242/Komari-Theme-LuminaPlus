@@ -10,6 +10,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Flag } from "@/components/ui/Flag";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
+import { useListState } from "@/hooks/useListState";
 import { useAuth } from "@/hooks/useAuth";
 import {
   useHomeNodeSummaries,
@@ -362,8 +363,7 @@ export function NodeGrid() {
   const { mode, device } = useViewMode();
   const costsVisible =
     canViewCosts(themeSettings, !authError && me?.logged_in === true);
-  const [selectedGroup, setSelectedGroup] = useState(HOME_ALL_GROUP);
-  const [selectedRegion, setSelectedRegion] = useState(HOME_ALL_REGION);
+  const [filters, setFilters] = useListState({ group: HOME_ALL_GROUP, region: HOME_ALL_REGION });
   const [mapFailed, setMapFailed] = useState(false);
   useHomepagePingOverview();
 
@@ -436,6 +436,9 @@ export function NodeGrid() {
   );
   const costLoading = costOverviewNeeded && rateQuery.isLoading;
   const groupOptions = useMemo(() => getHomeGroupOptions(visibleNodes), [visibleNodes]);
+  const selectedGroup = themeSettings.showGroupTabs && groupOptions.includes(filters.group)
+    ? filters.group
+    : HOME_ALL_GROUP;
   const groupFilteredNodes = useMemo(
     () =>
       selectedGroup === HOME_ALL_GROUP
@@ -447,6 +450,9 @@ export function NodeGrid() {
     () => getHomeRegionOptions(groupFilteredNodes),
     [groupFilteredNodes],
   );
+  const selectedRegion = themeSettings.showRegionBar && regionOptions.some(({ code }) => code === filters.region)
+    ? filters.region
+    : HOME_ALL_REGION;
   const filteredNodes = useMemo(
     () =>
       selectedRegion === HOME_ALL_REGION
@@ -454,32 +460,16 @@ export function NodeGrid() {
         : groupFilteredNodes.filter((node) => getDisplayRegionCode(node.region) === selectedRegion),
     [groupFilteredNodes, selectedRegion],
   );
-  useEffect(() => {
-    if (selectedGroup !== HOME_ALL_GROUP && !groupOptions.includes(selectedGroup)) {
-      setSelectedGroup(HOME_ALL_GROUP);
-    }
-  }, [groupOptions, selectedGroup]);
+  function setSelectedGroup(group: string) {
+    const keepRegion = group === HOME_ALL_GROUP || visibleNodes.some((node) =>
+      getHomeGroupLabel(node.group) === group && getDisplayRegionCode(node.region) === selectedRegion
+    );
+    setFilters({ group, region: keepRegion ? selectedRegion : HOME_ALL_REGION });
+  }
 
-  useEffect(() => {
-    if (
-      selectedRegion !== HOME_ALL_REGION &&
-      !regionOptions.some((option) => option.code === selectedRegion)
-    ) {
-      setSelectedRegion(HOME_ALL_REGION);
-    }
-  }, [regionOptions, selectedRegion]);
-
-  useEffect(() => {
-    if (!themeSettings.showRegionBar && selectedRegion !== HOME_ALL_REGION) {
-      setSelectedRegion(HOME_ALL_REGION);
-    }
-  }, [themeSettings.showRegionBar, selectedRegion]);
-
-  useEffect(() => {
-    if (!themeSettings.showGroupTabs && selectedGroup !== HOME_ALL_GROUP) {
-      setSelectedGroup(HOME_ALL_GROUP);
-    }
-  }, [themeSettings.showGroupTabs, selectedGroup]);
+  function setSelectedRegion(region: string) {
+    setFilters({ group: selectedGroup, region });
+  }
 
   // 仅随 UUID 集合/顺序重算列表，实时数据由各卡片自行订阅
   const uuidsKey = useMemo(

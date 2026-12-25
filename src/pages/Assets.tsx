@@ -1,8 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { CalendarClock, ChevronLeft, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { InstanceLink } from "@/components/instance/InstanceLink";
+import { useListState } from "@/hooks/useListState";
 import { Flag } from "@/components/ui/Flag";
 import { Spinner } from "@/components/ui/Spinner";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
@@ -85,7 +87,7 @@ export function Assets() {
     !authPending &&
     canViewCosts(themeSettings, !authError && me?.logged_in === true);
   const forceRateRefresh = useRef(false);
-  const [sort, setSort] = useState<AssetSort>({ key: "weight", direction: "asc" });
+  const [sort, setSort] = useListState<AssetSort>({ key: "weight", direction: "asc" });
   const nodes = useVisibleNodes();
   // 资产页始终展示真实到期数据，忽略首页稍后/关闭偏好
   const renewalReminders = useMemo(() => getRenewalReminders(nodes, now), [nodes, now]);
@@ -127,11 +129,9 @@ export function Assets() {
     );
   }, [sort, summary]);
   const cycleSort = (key: "price" | "remaining") => {
-    setSort((current) => {
-      if (current.key !== key) return { key, direction: "asc" };
-      if (current.direction === "asc") return { key, direction: "desc" };
-      return { key: "weight", direction: "asc" };
-    });
+    if (sort.key !== key) setSort({ key, direction: "asc" });
+    else if (sort.direction === "asc") setSort({ key, direction: "desc" });
+    else setSort({ key: "weight", direction: "asc" });
   };
   const exchangeRateRows = useMemo(() => {
     if (!rateQuery.data?.rates.CNY) return [];
@@ -292,8 +292,8 @@ export function Assets() {
                           data-renewal-tone={renewalTone}
                         >
                         <td>
-                          <Link
-                            to={`/instance/${encodeURIComponent(detail.uuid)}`}
+                          <InstanceLink
+                            uuid={detail.uuid}
                             className="assets-node-link"
                             title={detail.name}
                           >
@@ -304,7 +304,7 @@ export function Assets() {
                                 已忽略费用
                               </small>
                             )}
-                          </Link>
+                          </InstanceLink>
                         </td>
                         <td data-numeric>
                           {hasConvertedPrice ? (
@@ -383,8 +383,8 @@ export function Assets() {
                       title={detail.name}
                     >
                       <div className="cost-summary-detail-head">
-                        <Link
-                          to={`/instance/${encodeURIComponent(detail.uuid)}`}
+                        <InstanceLink
+                          uuid={detail.uuid}
                           className="cost-summary-detail-name"
                         >
                           <Flag region={detail.region} size={12} />
@@ -405,7 +405,7 @@ export function Assets() {
                               已忽略费用
                             </small>
                           )}
-                        </Link>
+                        </InstanceLink>
                         <strong
                           title={
                             detail.billingIgnored && hasConvertedPrice

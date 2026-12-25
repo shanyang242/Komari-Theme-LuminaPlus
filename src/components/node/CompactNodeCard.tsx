@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { InstanceLink } from "@/components/instance/InstanceLink";
 import {
   ArrowDown,
   ArrowUp,
@@ -337,13 +337,13 @@ function CompactNodeHeader({
       <div className="compact-node-title-wrap">
         <div className="compact-node-title-row">
           <Flag region={node.region} size={15} />
-          <Link
-            to={`/instance/${encodeURIComponent(node.uuid)}`}
+          <InstanceLink
+            uuid={node.uuid}
             className="compact-node-title"
             title={node.name}
           >
             {node.name}
-          </Link>
+          </InstanceLink>
         </div>
       </div>
       <div className="compact-node-actions">
@@ -351,14 +351,14 @@ function CompactNodeHeader({
           link={merchantLink}
           className="compact-node-detail-link"
         />
-        <Link
-          to={`/instance/${encodeURIComponent(node.uuid)}`}
+        <InstanceLink
+          uuid={node.uuid}
           className="compact-node-detail-link"
           title={detailLabels.title}
           aria-label={detailLabels.ariaLabel}
         >
           <OsLogo value={node.os} size={15} />
-        </Link>
+        </InstanceLink>
       </div>
     </header>
   );

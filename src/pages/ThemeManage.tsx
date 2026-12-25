@@ -93,7 +93,10 @@ const NODE_VIEW_MODE_OPTIONS = [
   { value: "large", label: "大卡片", icon: LayoutGrid },
   { value: "compact", label: "小卡片", icon: Rows3 },
 ] as const;
-const MOBILE_VIEW_MODE_OPTIONS = NODE_VIEW_MODE_OPTIONS;
+const NODE_VIEW_MODE_FIELDS = [
+  { field: "desktopNodeViewMode", title: "桌面端默认" },
+  { field: "mobileNodeViewMode", title: "移动端默认" },
+] as const;
 const BACKGROUND_SIZE_OPTIONS: Array<{ value: BackgroundSize; label: string }> = [
   { value: "cover", label: "填满" },
   { value: "contain", label: "完整" },
@@ -1224,46 +1227,28 @@ export function ThemeManage() {
               ))}
             </div>
           </section>
-          <section className="surface-inset flex min-w-0 flex-col gap-3 px-4 py-4">
-            <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-              桌面端默认
-            </div>
-            <div className="instance-segmented is-scrollable">
-              {NODE_VIEW_MODE_OPTIONS.map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  data-active={draft.desktopNodeViewMode === value ? "true" : "false"}
-                  aria-pressed={draft.desktopNodeViewMode === value}
-                  onClick={() => patch("desktopNodeViewMode", value)}
-                  className="inline-flex items-center justify-center gap-2"
-                >
-                  <Icon size={14} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-          <section className="surface-inset flex min-w-0 flex-col gap-3 px-4 py-4">
-            <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-              移动端默认
-            </div>
-            <div className="instance-segmented is-scrollable">
-              {MOBILE_VIEW_MODE_OPTIONS.map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  data-active={draft.mobileNodeViewMode === value ? "true" : "false"}
-                  aria-pressed={draft.mobileNodeViewMode === value}
-                  onClick={() => patch("mobileNodeViewMode", value)}
-                  className="inline-flex items-center justify-center gap-2"
-                >
-                  <Icon size={14} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </section>
+          {NODE_VIEW_MODE_FIELDS.map(({ field, title }) => (
+            <section key={field} className="surface-inset flex min-w-0 flex-col gap-3 px-4 py-4">
+              <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                {title}
+              </div>
+              <div className="instance-segmented is-scrollable">
+                {NODE_VIEW_MODE_OPTIONS.map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-active={draft[field] === value ? "true" : "false"}
+                    aria-pressed={draft[field] === value}
+                    onClick={() => patch(field, value)}
+                    className="inline-flex items-center justify-center gap-2"
+                  >
+                    <Icon size={14} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       </InstancePanel>
 

@@ -437,7 +437,7 @@ export function PingChart({
   }
 
   return (
-    <InstancePanel title="Ping 图表" description={coverageLabel ?? undefined}>
+    <InstancePanel className="instance-ping-panel" title="Ping 图表" description={coverageLabel ?? undefined}>
       <div className="instance-ping-toolbar">
         {lossMarkers.length > 0 && <span className="instance-ping-loss-key">同色竖虚线表示丢包</span>}
         <SwitchToggle

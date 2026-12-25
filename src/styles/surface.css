@@ -2169,12 +2169,50 @@ body::after {
 
   .instance-info-groups {
     grid-template-columns: 1fr;
+    margin-top: 10px;
+  }
+
+  .instance-details summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .instance-details summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .instance-details summary span:first-child {
+    margin-right: auto;
+  }
+
+  .instance-details summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+  }
+
+  .instance-details[open] summary::after {
+    transform: rotate(225deg);
+  }
+
+  .instance-ping-panel {
+    display: flex;
+    flex-direction: column;
   }
 
   .instance-ping-toolbar {
+    order: 1;
     justify-content: flex-start;
-    overflow-x: auto;
-    padding-bottom: 2px;
+    margin: 12px 0 0;
   }
 
   .instance-chart-meta {

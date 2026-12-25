@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import "uplot/dist/uPlot.min.css";
@@ -86,7 +86,6 @@ export function Instance() {
   const [chartType, setChartType] = useState<"load" | "ping">("ping");
   const [loadHours, setLoadHours] = useState(0);
   const [pingHours, setPingHours] = useState(DEFAULT_PING_HOURS);
-  const chartControlsRef = useRef<HTMLDivElement | null>(null);
 
   const loadRanges = useMemo(
     () => buildLoadTimeRangeOptions(config?.record_preserve_time),
@@ -98,16 +97,9 @@ export function Instance() {
   );
   const showPingChart = themeSettings.isReady && themeSettings.showPingChart;
 
-  const alignCharts = useCallback(() => {
-    const frame = window.requestAnimationFrame(() => {
-      const element = chartControlsRef.current;
-      if (!element) return;
-      const rect = element.getBoundingClientRect();
-      if (rect.top >= 0 && rect.top < window.innerHeight) return;
-      element.scrollIntoView({ behavior: "auto", block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [uuid]);
 
   useEffect(() => {
     if (!loadRanges.some((range) => range.value === loadHours)) {
@@ -173,7 +165,7 @@ export function Instance() {
   }
 
   return (
-    <div className="flex flex-col gap-5 py-2">
+    <div className="flex flex-col gap-3 py-2 min-[721px]:gap-5">
       <Link
         to="/"
         className="instance-page-back"
@@ -181,8 +173,8 @@ export function Instance() {
         <ChevronLeft size={14} />
         返回
       </Link>
-      <InstanceDetails uuid={uuid} onNodeReady={alignCharts} />
-      <div ref={chartControlsRef} className="instance-chart-controls">
+      <InstanceDetails key={uuid} uuid={uuid} />
+      <div className="instance-chart-controls">
         <div className="instance-segmented">
           <button
             type="button"

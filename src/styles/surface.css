@@ -613,6 +613,7 @@ body::after {
 
 .theme-masthead-topline {
   display: flex;
+  min-height: 36px;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -685,6 +686,27 @@ body::after {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.theme-manage[data-floating-actions] {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-manage[data-floating-actions] .theme-manage-toolbar-actions {
+  position: fixed;
+  z-index: 40;
+  right: max(var(--app-gutter), env(safe-area-inset-right, 0px), (100vw - 1720px) / 2);
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  max-width: min(420px, 100% - 2 * var(--app-gutter));
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px var(--hairline);
+}
+
+body:has(.ping-config-backdrop) .theme-manage[data-floating-actions] .theme-manage-toolbar-actions {
+  display: none;
 }
 
 .theme-manage-button {

@@ -630,6 +630,8 @@ export function ThemeManage() {
     draftFromSettings(DEFAULT_THEME_SETTINGS),
   );
   const [saving, setSaving] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarOffscreen, setToolbarOffscreen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accessRevoked, setAccessRevoked] = useState(false);
@@ -946,6 +948,21 @@ export function ThemeManage() {
   );
   const isDirty =
     draftSignature !== sourceSignature || costRateApiUrlDirty || merchantLinksDirty;
+  const floatActions = isDirty && toolbarOffscreen;
+
+  useEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!isDirty || !toolbar) {
+      setToolbarOffscreen(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      setToolbarOffscreen(!entry.isIntersecting);
+    });
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [isDirty]);
+
   const draftMultiPingInvalid =
     draft.enableHomepageMultiPing &&
     draft.homepageMultiPingTaskIds.length !== HOMEPAGE_MULTI_PING_TASK_COUNT;
@@ -1098,14 +1115,17 @@ export function ThemeManage() {
   const acquiredAtMax = localDateInputMax();
 
   return (
-    <div className="theme-manage flex flex-col gap-5 py-2">
+    <div className="theme-manage flex flex-col gap-5 py-2" data-floating-actions={floatActions || undefined}>
       <header className="theme-masthead">
-        <div className="theme-masthead-topline">
+        <div ref={toolbarRef} className="theme-masthead-topline">
           <Link to="/" className="instance-page-back">
             <ArrowLeft size={14} />
             返回首页
           </Link>
           <div className="theme-manage-toolbar-actions">
+            {floatActions && error && (
+              <span role="alert" className="text-[13px] text-[var(--status-offline)]">{error}</span>
+            )}
             <button
               type="button"
               onClick={handleReset}
@@ -1140,7 +1160,7 @@ export function ThemeManage() {
         </div>
       </header>
 
-      {(message || error || adminError) && (
+      {(message || (error && !floatActions) || adminError) && (
         <div className="flex flex-col gap-3">
           {message && (
             <div
@@ -1151,7 +1171,7 @@ export function ThemeManage() {
               {message}
             </div>
           )}
-          {error && (
+          {error && !floatActions && (
             <div
               role="alert"
               className="rounded-[12px] border border-[color-mix(in_srgb,var(--status-offline)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-offline)_11%,var(--surface))] px-4 py-3 text-[13px] text-[var(--status-offline)]"

@@ -538,11 +538,11 @@ function FooterTagChip({ tag }: { tag: DisplayTag }) {
   );
 }
 
-function FooterPriceChip({ renewalPrice, titled }: { renewalPrice: string; titled?: boolean }) {
+function FooterPriceChip({ renewalPrice }: { renewalPrice: string }) {
   return (
     <span
       className="dstatus-price-chip"
-      title={titled ? `续费价格 ${renewalPrice}` : undefined}
+      title={`续费价格 ${renewalPrice}`}
     >
       <CircleDollarSign size={12} strokeWidth={2.2} />
       {renewalPrice}
@@ -594,7 +594,7 @@ function NodeCardFooter({
               ))}
             </div>
           )}
-          {renewalPrice && <FooterPriceChip renewalPrice={renewalPrice} titled />}
+          {renewalPrice && <FooterPriceChip renewalPrice={renewalPrice} />}
         </div>
       )}
     </div>

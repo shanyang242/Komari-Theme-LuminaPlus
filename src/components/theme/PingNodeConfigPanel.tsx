@@ -10,7 +10,6 @@ type SelectionMode = "auto" | "manual" | "none";
 const EMPTY_TASKS: PingTask[] = [];
 
 interface PingNodeConfigPanelProps {
-  open: boolean;
   clients: AdminClient[];
   tasks: PingTask[];
   overrides: HomepagePingNodeTaskIds;
@@ -40,7 +39,6 @@ function taskLabel(taskId: number, tasksById: Map<number, PingTask>) {
 }
 
 export function PingNodeConfigPanel({
-  open,
   clients,
   tasks,
   overrides,
@@ -206,7 +204,6 @@ export function PingNodeConfigPanel({
 
   return (
     <NodeConfigModal
-      open={open}
       titleId="ping-config-title"
       badgeIcon={<SlidersHorizontal size={14} />}
       badgeLabel="单网延迟"

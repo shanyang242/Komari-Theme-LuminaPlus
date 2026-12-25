@@ -14,7 +14,6 @@ import {
 } from "@/utils/pingTasks";
 
 interface MultiPingNodeConfigPanelProps {
-  open: boolean;
   clients: AdminClient[];
   tasks: PingTask[];
   globalTaskIds: number[];
@@ -29,7 +28,6 @@ interface MultiPingNodeConfigPanelProps {
 }
 
 export function MultiPingNodeConfigPanel({
-  open,
   clients,
   tasks,
   globalTaskIds,
@@ -188,7 +186,6 @@ export function MultiPingNodeConfigPanel({
 
   return (
     <NodeConfigModal
-      open={open}
       titleId="multi-ping-config-title"
       badgeIcon={<SlidersHorizontal size={14} />}
       badgeLabel="三网延迟"

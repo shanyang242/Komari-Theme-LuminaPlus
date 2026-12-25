@@ -70,7 +70,6 @@ export function resolveEffectiveConfigGroup(
 }
 
 interface NodeConfigModalProps {
-  open: boolean;
   titleId: string;
   badgeIcon: ReactNode;
   badgeLabel: string;
@@ -92,7 +91,6 @@ interface NodeConfigModalProps {
 }
 
 export function NodeConfigModal({
-  open,
   titleId,
   badgeIcon,
   badgeLabel,
@@ -177,7 +175,6 @@ export function NodeConfigModal({
   }, [effectiveGroup, group]);
 
   useLayoutEffect(() => {
-    if (!open) return;
     const opener = document.activeElement;
     const root = document.getElementById("root");
     const wasInert = root?.inert ?? false;
@@ -206,16 +203,15 @@ export function NodeConfigModal({
       if (root) root.inert = wasInert;
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
-  }, [onClose, open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
     const nextUuid = selectedClient?.uuid ?? "";
     if (nextUuid !== selectedUuid) setSelectedUuid(nextUuid);
     if (!nextUuid && mobileEditorOpen) setMobileEditorOpen(false);
-  }, [mobileEditorOpen, open, selectedClient?.uuid, selectedUuid]);
+  }, [mobileEditorOpen, selectedClient?.uuid, selectedUuid]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (typeof document === "undefined") return null;
 
   return createPortal(
     <div className="ping-config-backdrop" onMouseDown={onClose}>

@@ -450,7 +450,6 @@ const PingNodeConfigControl = memo(function PingNodeConfigControl({
 
       {open && (
         <PingNodeConfigPanel
-          open
           clients={clients}
           tasks={tasks}
           overrides={overrides}
@@ -522,7 +521,6 @@ const MultiPingNodeConfigControl = memo(function MultiPingNodeConfigControl({
 
       {open && (
         <MultiPingNodeConfigPanel
-          open
           clients={clients}
           tasks={tasks}
           globalTaskIds={globalTaskIds}
@@ -601,7 +599,6 @@ const MerchantLinkConfigControl = memo(function MerchantLinkConfigControl({
 
       {open && (
         <MerchantLinkConfigPanel
-          open
           clients={clients}
           clientsKnown={clientsKnown}
           links={links}

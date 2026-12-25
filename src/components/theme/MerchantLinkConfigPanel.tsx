@@ -59,7 +59,6 @@ export function buildMerchantPanelClients(
 }
 
 interface MerchantLinkConfigPanelProps {
-  open: boolean;
   clients: AdminClient[];
   clientsKnown?: boolean;
   links: NodeMerchantLinks;
@@ -76,7 +75,6 @@ function isConfigured(links: NodeMerchantLinks, uuid: string) {
 }
 
 export function MerchantLinkConfigPanel({
-  open,
   clients,
   clientsKnown = true,
   links,
@@ -100,10 +98,6 @@ export function MerchantLinkConfigPanel({
   );
 
   useEffect(() => {
-    if (!open) {
-      setRetainedOrphanUuids([]);
-      return;
-    }
     setRetainedOrphanUuids((prev) => {
       const currentExtras = clientsKnown
         ? Object.keys(links).filter((uuid) => !existingUuidSet.has(uuid))
@@ -116,7 +110,7 @@ export function MerchantLinkConfigPanel({
         ? prev
         : merged;
     });
-  }, [clientsKnown, existingUuidSet, links, open]);
+  }, [clientsKnown, existingUuidSet, links]);
 
   const panelClients = useMemo(
     () => buildMerchantPanelClients(clients, links, retainedOrphanUuids, clientsKnown),
@@ -281,7 +275,6 @@ export function MerchantLinkConfigPanel({
 
   return (
     <NodeConfigModal
-      open={open}
       titleId="merchant-config-title"
       badgeIcon={<Store size={14} />}
       badgeLabel="商家跳转"

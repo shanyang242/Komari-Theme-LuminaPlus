@@ -336,9 +336,6 @@ function CompactNodeHeader({
           >
             {node.name}
           </InstanceLink>
-          {node.online === false && (
-            <span className="node-offline-label" title="离线，指标为最近一次上报的数据">离线</span>
-          )}
         </div>
       </div>
       <div className="compact-node-actions">

@@ -64,13 +64,6 @@
   min-width: 0;
 }
 
-.node-offline-label {
-  flex: none;
-  color: var(--status-offline);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .server-card-title-link {
   min-width: 0;
   flex: 1 1 auto;

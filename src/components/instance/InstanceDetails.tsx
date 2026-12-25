@@ -107,6 +107,7 @@ export function InstanceDetails({ uuid }: { uuid: string }) {
 
   return (
     <InstancePanel
+      className="instance-info-panel"
       title={panelTitle}
       titleAction={<InstanceSwitcher currentUuid={uuid} />}
       description={

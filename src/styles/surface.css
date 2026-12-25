@@ -2172,6 +2172,33 @@ body::after {
     margin-top: 10px;
   }
 
+  .instance-info-panel .instance-panel-headings {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .instance-info-panel .instance-panel-title-row {
+    position: relative;
+    overflow-wrap: anywhere;
+  }
+
+  .instance-switcher {
+    position: static;
+  }
+
+  .instance-switcher-trigger {
+    width: 40px;
+    height: 40px;
+    margin-block: -8px;
+  }
+
+  .instance-switcher-panel {
+    top: calc(100% + 12px);
+    right: 0;
+    min-width: 0;
+    max-width: none;
+  }
+
   .instance-details summary {
     display: flex;
     align-items: center;

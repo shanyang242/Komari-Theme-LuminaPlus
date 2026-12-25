@@ -141,6 +141,9 @@ function HomeOverviewCards({
       netDown,
     };
   }, [summaries, visibleUuidSet]);
+  const offlineName = overview.offlineNodes === 1
+    ? renewalNodes.find((node) => node.online === false)?.name
+    : undefined;
   const [trafficValue, trafficUnit] = formatBytes(
     overview.trafficUp + overview.trafficDown,
   ).split(" ");
@@ -184,6 +187,11 @@ function HomeOverviewCards({
             {overview.onlineNodes}
             <span className="overview-card-unit">/ {overview.totalNodes}</span>
           </p>
+          {offlineName && (
+            <span className="overview-card-caption text-right" title={`${offlineName} 离线`}>
+              <span className="max-[720px]:block">离线 </span>{offlineName}
+            </span>
+          )}
         </div>
         {overview.totalNodes >= 5 && overview.totalNodes <= 10 ? (
           <div className="overview-blocks" role="presentation">

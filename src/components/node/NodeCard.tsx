@@ -162,6 +162,7 @@ export const NodeCard = memo(function NodeCard({
           expire={expire}
           expireColor={expireColor}
           uptime={uptime}
+          isOffline={isOffline}
           footerTags={footerTags}
           renewalPrice={showCosts ? renewalPrice : null}
         />
@@ -194,6 +195,9 @@ function NodeCardHeader({
           >
             {node.name}
           </InstanceLink>
+          {node.online === false && (
+            <span className="node-offline-label" title="离线，指标为最近一次上报的数据">离线</span>
+          )}
         </div>
         {(subtitle || node.ipv4 || node.ipv6) && (
           <div className="server-card-subtitle-row">
@@ -550,12 +554,14 @@ function NodeCardFooter({
   expire,
   expireColor,
   uptime,
+  isOffline,
   footerTags,
   renewalPrice,
 }: {
   expire: DisplayStat;
   expireColor: string;
   uptime: DisplayStat;
+  isOffline: boolean;
   footerTags: DisplayTag[];
   renewalPrice: string | null;
 }) {
@@ -566,7 +572,7 @@ function NodeCardFooter({
       <div className="server-card-meta-grid">
         <FooterStat
           icon={<RefreshCw size={13} strokeWidth={2} />}
-          label="在线"
+          label={isOffline ? "上次运行" : "在线"}
           value={uptime.value}
           unit={uptime.unit}
           color="var(--progress-cpu)"

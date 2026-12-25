@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { MOBILE_VIEWPORT_QUERY } from "@/utils/mediaQuery";
 import { useHourlyClock } from "@/hooks/useClock";
 import { useVisibleNodes } from "@/hooks/useVisibleNodes";
 import {
@@ -37,8 +38,6 @@ function hasPayback(detail: AssetDetail) {
 type AssetSort =
   | { key: "weight"; direction: "asc" }
   | { key: "price" | "remaining"; direction: "asc" | "desc" };
-
-const ASSETS_MOBILE_QUERY = "(max-width: 720px)";
 
 function formatCostExpiry(expiredAt: string, now: number) {
   const days = getExpireDaysRemaining(expiredAt, now);
@@ -78,7 +77,7 @@ function HeroMoney({ value }: { value: number | null }) {
 }
 
 export function Assets() {
-  const isMobileLayout = useMediaQuery(ASSETS_MOBILE_QUERY);
+  const isMobileLayout = useMediaQuery(MOBILE_VIEWPORT_QUERY);
   const now = useHourlyClock();
   const themeSettings = useThemeSettings();
   const { data: me, isPending: authPending, isError: authError } = useAuth();

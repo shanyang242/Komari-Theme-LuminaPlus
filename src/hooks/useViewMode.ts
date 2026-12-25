@@ -191,7 +191,6 @@ export function useViewMode() {
     device: state.device,
     mode,
     nextMode,
-    setMode,
     toggleMode,
   };
 }

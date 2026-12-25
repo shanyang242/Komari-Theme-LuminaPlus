@@ -19,21 +19,18 @@ function getCachedResolvedThemeSettings(raw: RawThemeSettings): ResolvedThemeSet
 type ThemeSettingsState = ResolvedThemeSettings & {
   /** config 到达或失败回退默认后为 true。 */
   isReady: boolean;
-  isLoading: boolean;
   isError: boolean;
 };
 
 export function useThemeSettings(): ThemeSettingsState {
-  const { data: config, isError, isLoading } = usePublicConfig();
-  const hasConfig = config != null;
-  const isReady = hasConfig || isError;
+  const { data: config, isError } = usePublicConfig();
+  const isReady = config != null || isError;
   return useMemo(
     () => ({
       ...getCachedResolvedThemeSettings(config?.theme_settings),
       isReady,
-      isLoading: isLoading && !hasConfig,
       isError,
     }),
-    [config?.theme_settings, hasConfig, isError, isLoading, isReady],
+    [config?.theme_settings, isError, isReady],
   );
 }

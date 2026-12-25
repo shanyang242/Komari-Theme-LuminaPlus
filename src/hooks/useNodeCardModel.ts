@@ -139,7 +139,6 @@ export function useNodeCardModel(
           ? [{ label: group, color: "gray" }]
           : [];
     return {
-      tags,
       footerTags: fallbackFooterTags,
       compactFooterTags,
       subtitle: joinDisplayParts(subtitleParts),

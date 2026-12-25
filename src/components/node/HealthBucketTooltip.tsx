@@ -13,7 +13,7 @@ export function HealthBucketTooltip({
 
   const position = ((index + 0.5) / count) * 100;
   const style = {
-    "--node-health-tooltip-x": `clamp(42px, ${position}%, calc(100% - 42px))`,
+    "--node-health-tooltip-x": `${position}%`,
   } as CSSProperties;
 
   return (

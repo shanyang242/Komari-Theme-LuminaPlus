@@ -14,11 +14,13 @@ type Metric = "latency" | "loss";
 const MultiPingMetricRow = memo(function MultiPingMetricRow({
   line,
   metric,
+  showLabel,
   density,
   redrawKey,
 }: {
   line: HomepagePingDisplayLine;
   metric: Metric;
+  showLabel: boolean;
   density: Density;
   redrawKey: string;
 }) {
@@ -45,14 +47,14 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
   return (
     <div className="multi-ping-metric-row" title={line.taskName}>
       <div
-        className={clsx("multi-ping-metric-head", metric === "loss" && "is-value-only")}
+        className={clsx("multi-ping-metric-head", !showLabel && "is-value-only")}
       >
-        {metric === "latency" && (
+        {metric === "latency" ? (
           <span className="multi-ping-name-wrap">
             <span className="multi-ping-name">{line.taskName}</span>
             {!line.isAssigned && <span className="multi-ping-unassigned">未绑定</span>}
           </span>
-        )}
+        ) : showLabel && <span className="multi-ping-name">丢包</span>}
         <strong className="multi-ping-value tabular" style={{ color }}>
           {display}
           {value != null && <small>{metric === "latency" ? "ms" : "%"}</small>}
@@ -97,11 +99,12 @@ export const MultiPingStatus = memo(function MultiPingStatus({
     >
       {(["latency", "loss"] as const).map((metric) => (
         <div key={metric} className="multi-ping-column">
-          {lines.map((line) => (
+          {lines.map((line, index) => (
             <MultiPingMetricRow
               key={line.taskId}
               line={line}
               metric={metric}
+              showLabel={metric === "latency" || index === 0}
               density={density}
               redrawKey={redrawKey}
             />

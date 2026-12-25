@@ -480,14 +480,15 @@
   overflow: visible;
 }
 
-.compact-node-health-tooltip,
 .node-health-hover-tooltip {
   position: absolute;
   bottom: calc(100% + 7px);
-  left: var(--node-health-tooltip-x, var(--compact-health-tooltip-x, 50%));
+  /* 柱中心与气泡内的相同比例位置对齐，两端始终留在柱图内。 */
+  left: var(--node-health-tooltip-x);
+  translate: calc(-1 * var(--node-health-tooltip-x)) 0;
   z-index: 2;
   width: max-content;
-  max-width: 156px;
+  max-width: min(156px, 100%);
   pointer-events: none;
   border-radius: 5px;
   background: color-mix(in srgb, var(--text-primary) 90%, black 10%);
@@ -498,16 +499,14 @@
   font-weight: 680;
   line-height: 1.15;
   text-align: center;
-  transform: translateX(-50%) translateY(0) scale(1);
   animation: compact-health-tooltip-in 150ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.compact-node-health-tooltip::after,
 .node-health-hover-tooltip::after {
   content: "";
   position: absolute;
   top: 100%;
-  left: 50%;
+  left: clamp(7px, var(--node-health-tooltip-x), 100% - 7px);
   width: 6px;
   height: 6px;
   background: inherit;
@@ -546,16 +545,15 @@
 @keyframes compact-health-tooltip-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(4px) scale(0.96);
+    transform: translateY(4px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .compact-node-health-tooltip,
   .node-health-hover-tooltip {
     animation: none;
   }

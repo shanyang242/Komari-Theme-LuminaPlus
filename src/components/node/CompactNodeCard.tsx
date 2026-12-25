@@ -22,6 +22,7 @@ import { formatBytes } from "@/utils/format";
 import { clamp } from "@/utils/hsl";
 import { speedRateColor, speedRateColorFromBytes } from "@/utils/metricTone";
 import { supportsFineHover } from "@/utils/mediaQuery";
+import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import {
   formatCompactExpire,
@@ -205,10 +206,6 @@ function HealthBars({
   const activeIndex = hoveredIndex ?? selectedIndex;
   const activeBucket = activeIndex == null ? null : bars[activeIndex] ?? null;
   const activeTooltip = activeBucket ? formatHealthBucketTooltip(activeBucket, kind) : null;
-  const activeLeft =
-    activeIndex == null || bars.length === 0
-      ? "50%"
-      : `clamp(42px, ${((activeIndex + 0.5) / bars.length) * 100}%, calc(100% - 42px))`;
 
   const selectIndex = (next: number) => {
     if (bars.length === 0) return;
@@ -221,7 +218,6 @@ function HealthBars({
       className="compact-node-health-bars"
       data-kind={kind}
       data-active={activeIndex == null ? undefined : "true"}
-      style={{ "--compact-health-tooltip-x": activeLeft } as CSSProperties}
       tabIndex={0}
       role="group"
       aria-label={`${kind === "latency" ? "延迟" : "丢包"}历史${activeTooltip ? `，${activeTooltip}` : ""}，使用左右方向键查看`}
@@ -255,11 +251,7 @@ function HealthBars({
         event.preventDefault();
       }}
     >
-      {activeTooltip && (
-        <span className="compact-node-health-tooltip" role="status">
-          {activeTooltip}
-        </span>
-      )}
+      <HealthBucketTooltip text={activeTooltip} index={activeIndex} count={bars.length} />
       {bars.map((bucket, index) => {
         const slot = healthBarSlotModel(bucket, kind);
         const style = {

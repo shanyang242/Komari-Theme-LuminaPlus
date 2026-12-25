@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useHourlyClock } from "@/hooks/useClock";
 import { Link } from "react-router-dom";
 import { CircleDollarSign, X } from "lucide-react";
 import {
@@ -15,7 +16,6 @@ import {
 
 const STORAGE_KEY = "lumina-renewal-reminders-v1";
 const MAX_VISIBLE_ROWS = 4;
-const CLOCK_REFRESH_MS = 60 * 60 * 1000;
 
 function readPreferences(): RenewalReminderPreferences {
   if (typeof window === "undefined") return EMPTY_RENEWAL_REMINDER_PREFERENCES;
@@ -62,7 +62,8 @@ function AssetLink() {
 
 export function RenewalReminder({ nodes }: { nodes: RenewalReminderSource[] }) {
   const [open, setOpen] = useState(false);
-  const [clock, setClock] = useState(() => Date.now());
+  const clock = useHourlyClock();
+  const [snoozeClock, setSnoozeClock] = useState(() => Date.now());
   const [preferences, setPreferences] = useState(readPreferences);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -74,8 +75,8 @@ export function RenewalReminder({ nodes }: { nodes: RenewalReminderSource[] }) {
     [clock, nodes],
   );
   const visibleReminders = useMemo(
-    () => getVisibleRenewalReminders(reminders, preferences, clock),
-    [clock, preferences, reminders],
+    () => getVisibleRenewalReminders(reminders, preferences, snoozeClock),
+    [snoozeClock, preferences, reminders],
   );
 
   useEffect(() => {
@@ -110,17 +111,18 @@ export function RenewalReminder({ nodes }: { nodes: RenewalReminderSource[] }) {
   }, []);
 
   useEffect(() => {
-    const now = Date.now();
-    let nextWakeAt = now + CLOCK_REFRESH_MS;
+    // 到期天数与资产页共用小时快照，稍后提醒仍在用户选定的时间唤醒。
+    let nextWakeAt = Infinity;
     for (const value of Object.values(preferences.snoozedUntil)) {
-      if (value > now && value < nextWakeAt) nextWakeAt = value;
+      if (value > snoozeClock && value < nextWakeAt) nextWakeAt = value;
     }
+    if (!Number.isFinite(nextWakeAt)) return;
     const timeout = window.setTimeout(
-      () => setClock(Date.now()),
-      Math.max(1_000, nextWakeAt - now + 50),
+      () => setSnoozeClock(Date.now()),
+      Math.max(1_000, nextWakeAt - Date.now() + 50),
     );
     return () => window.clearTimeout(timeout);
-  }, [clock, preferences.snoozedUntil]);
+  }, [snoozeClock, preferences.snoozedUntil]);
 
   const updatePreferences = (next: RenewalReminderPreferences) => {
     setPreferences(next);
@@ -141,7 +143,7 @@ export function RenewalReminder({ nodes }: { nodes: RenewalReminderSource[] }) {
         ...Object.fromEntries(visibleReminders.map((item) => [item.cycleKey, until])),
       },
     });
-    setClock(Date.now());
+    setSnoozeClock(Date.now());
     closeAndRestoreFocus();
   };
 
